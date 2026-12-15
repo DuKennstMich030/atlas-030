@@ -135,7 +135,8 @@ class AtlasVectorPainter extends CustomPainter {
       final paint = switch (point.kind) {
         AtlasMapPointKind.safehouse => safehousePaint,
         AtlasMapPointKind.pin when isSelected => selectedPaint,
-        AtlasMapPointKind.pin => _categoryColor(point.category),
+        AtlasMapPointKind.pin =>
+          Paint()..color = _categoryColor(point.category),
       };
       final radius = isSelected ? markerRadius * 1.5 : markerRadius;
       canvas.drawCircle(offset, radius, paint);
