@@ -1,0 +1,330 @@
+import 'dart:convert';
+
+import 'package:atlas_030/config/app_config.dart';
+import 'package:atlas_030/models/atlas_pin.dart';
+import 'package:atlas_030/providers/atlas_provider.dart';
+import 'package:atlas_030/services/atlas_repository.dart';
+import 'package:atlas_030/services/atlas_search_engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('bundled catalogs contain the required owned records', () async {
+    final catalog = await AtlasRepository().loadCatalog();
+
+    expect(catalog.chapters, hasLength(5));
+    expect(catalog.pins, hasLength(24));
+    expect(catalog.codes, hasLength(10));
+    expect(catalog.vehicles, hasLength(12));
+    expect(catalog.gear, hasLength(10));
+    expect(catalog.safehouses, hasLength(6));
+    expect(catalog.contracts, hasLength(8));
+    expect(() => catalog.pins.add(catalog.pins.first), throwsUnsupportedError);
+    expect(catalog.chapters.map((chapter) => chapter.id), [1, 2, 3, 4, 5]);
+    expect(catalog.pins.map((pin) => pin.category).toSet(),
+        {'safe', 'collectible', 'intel', 'landmark', 'stash'});
+    expect(catalog.vehicles.map((vehicle) => vehicle.category).toSet(),
+        {'Sportwagen', 'Gelände', 'Boot', 'Motorrad', 'Klassiker'});
+    expect(catalog.vehicles.every((vehicle) =>
+        vehicle.topSpeedKmh >= 145 && vehicle.topSpeedKmh <= 340), isTrue);
+    expect(catalog.contracts.every((contract) =>
+        contract.xp >= 150 && contract.xp <= 500), isTrue);
+  });
+
+  test('search supports umlauts, German synonyms, token AND, and hidden count',
+      () {
+    const pins = [
+      AtlasPin(
+        id: 'visible',
+        title: 'München Versteck',
+        district: 'Süd Quay',
+        category: 'Safehouse',
+        x: 0.3,
+        y: 0.4,
+        chapterMin: 1,
+        missable: false,
+        tip: 'Ein ruhiger Ort.',
+      ),
+      AtlasPin(
+        id: 'locked',
+        title: 'München Versteck',
+        district: 'Süd Quay',
+        category: 'Safehouse',
+        x: 0.5,
+        y: 0.6,
+        chapterMin: 3,
+        missable: false,
+        tip: 'Ein weiterer ruhiger Ort.',
+      ),
+    ];
+    const engine = AtlasSearchEngine();
+
+    final result = engine.search(
+      pins: pins,
+      query: 'muenchen unterschlupf',
+      activeChapter: 1,
+    );
+    expect(result.visiblePins.map((pin) => pin.id), ['visible']);
+    expect(result.hiddenCount, 1);
+    expect(
+      engine
+          .search(
+            pins: pins,
+            query: 'muenchen unknown',
+            activeChapter: 5,
+          )
+          .visiblePins,
+      isEmpty,
+    );
+  });
+
+  test('all-catalog index searches contracts and vehicles by German terms',
+      () async {
+    final catalog = await _fixtureRepository().loadCatalog();
+    const engine = AtlasSearchEngine();
+    final index = engine.buildIndex(catalog);
+
+    final vehicleResults = engine.searchAll(
+      index: index,
+      query: 'fahrzeug',
+      activeChapter: 5,
+    );
+    final contractResults = engine.searchAll(
+      index: index,
+      query: 'auftrag',
+      activeChapter: 5,
+    );
+
+    expect(vehicleResults.visibleEntries.map((entry) => entry.kind),
+        contains('vehicle'));
+    expect(contractResults.visibleEntries.map((entry) => entry.kind),
+        contains('contract'));
+  });
+
+  test('unversioned preferences preserve progress and gain a schema version',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      AppConfig.completedPinIdsPreferenceKey: ['p01'],
+    });
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    final preferences = await SharedPreferences.getInstance();
+
+    expect(state.completedPinIds, contains('p01'));
+    expect(
+      preferences.getInt(AppConfig.storageSchemaVersionPreferenceKey),
+      AppConfig.storageSchemaVersion,
+    );
+    state.dispose();
+  });
+
+  test('a newer storage schema is not overwritten', () async {
+    final futureVersion = AppConfig.storageSchemaVersion + 1;
+    SharedPreferences.setMockInitialValues({
+      AppConfig.storageSchemaVersionPreferenceKey: futureVersion,
+      AppConfig.completedPinIdsPreferenceKey: ['p01'],
+    });
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+
+    expect(state.error, isA<FormatException>());
+    state.togglePinCompleted('p02');
+    await state.flushPendingSaves();
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+      preferences.getInt(AppConfig.storageSchemaVersionPreferenceKey),
+      futureVersion,
+    );
+    expect(
+      preferences.getStringList(AppConfig.completedPinIdsPreferenceKey),
+      ['p01'],
+    );
+    state.dispose();
+  });
+
+  test('state filters locked content and caps routes at five pins', () async {
+    SharedPreferences.setMockInitialValues({
+      AppConfig.activeChapterPreferenceKey: 1,
+      AppConfig.completedPinIdsPreferenceKey: ['p01'],
+      AppConfig.completedContractIdsPreferenceKey: ['ct01'],
+    });
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+
+    expect(state.completedPinIds, contains('p01'));
+    expect(state.completedContractIds, contains('ct01'));
+    expect(state.searchResults, hasLength(6));
+
+    for (var index = 1; index <= 5; index++) {
+      expect(state.addRoutePin('p0$index'), isTrue);
+    }
+    expect(state.routePinIds, hasLength(5));
+    expect(state.addRoutePin('p06'), isFalse);
+    expect(state.hiddenCount, 1);
+    await state.flushPendingSaves();
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+      preferences.getStringList(AppConfig.completedPinIdsPreferenceKey),
+      ['p01'],
+    );
+    expect(
+      preferences.getStringList(AppConfig.routePinIdsPreferenceKey),
+      ['p01', 'p02', 'p03', 'p04', 'p05'],
+    );
+
+    state.setActiveChapter(3);
+    state.setCategoryFilter('stash');
+    state.setDistrictFilter('District B');
+    state.setActiveChapter(1);
+    expect(state.categoryFilter, isNull);
+    expect(state.districtFilter, isNull);
+    expect(state.hiddenCount, 1);
+    state.setActiveChapter(3);
+    expect(state.hiddenCount, 0);
+    expect(state.searchResults, hasLength(7));
+    state.dispose();
+  });
+
+  test('backup restores chapter, route, vehicle, safehouse, and completion',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = AtlasState(repository: _fixtureRepository());
+    await first.load();
+    first.setActiveChapter(3);
+    first.setActiveVehicle('v01');
+    first.setActiveSafehouse('s01');
+    first.togglePinCompleted('p01');
+    first.toggleContractCompleted('ct01');
+    first.addRoutePin('p02');
+
+    final backup = await first.exportBackup();
+    final restored = AtlasState(repository: _fixtureRepository());
+    await restored.load();
+    await restored.importBackup(backup);
+
+    expect(restored.activeChapter, 3);
+    expect(restored.activeVehicle?.id, 'v01');
+    expect(restored.activeSafehouse?.id, 's01');
+    expect(restored.completedPinIds, contains('p01'));
+    expect(restored.completedContractIds, contains('ct01'));
+    expect(restored.routePinIds, ['p02']);
+    first.dispose();
+    restored.dispose();
+  });
+
+  test('backup rejects schema drift without changing current state', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    state.setActiveChapter(2);
+    final invalid = {
+      'version': AppConfig.backupVersion,
+      'activeChapter': 2,
+      'activeVehicleId': null,
+      'activeSafehouseId': null,
+      'completedPinIds': <String>[],
+      'completedContractIds': <String>[],
+      'routePinIds': <String>[],
+      'unexpected': true,
+    };
+
+    await expectLater(
+      state.importBackup(jsonEncode(invalid)),
+      throwsFormatException,
+    );
+    invalid.remove('unexpected');
+    invalid['activeChapter'] = 0;
+    await expectLater(
+      state.importBackup(jsonEncode(invalid)),
+      throwsFormatException,
+    );
+    expect(state.activeChapter, 2);
+    state.dispose();
+  });
+}
+
+AtlasRepository _fixtureRepository() {
+  final assets = <String, Object>{
+    AppConfig.chaptersCatalogAsset: jsonEncode([
+      for (var index = 1; index <= 5; index++)
+        {
+          'id': index,
+          'code': 'CH$index',
+          'title': 'Chapter $index',
+          'summary': 'Chapter summary',
+          'accentHex': '#123456',
+        },
+    ]),
+    AppConfig.pinsCatalogAsset: jsonEncode([
+      for (var index = 1; index <= 7; index++)
+        {
+          'id': 'p0$index',
+          'title': 'Pin $index',
+          'district': index == 7 ? 'District B' : 'District A',
+          'category': index == 7 ? 'stash' : 'landmark',
+          'x': index / 10,
+          'y': index / 10,
+          'chapterMin': index == 7 ? 3 : 1,
+          'missable': false,
+          'tip': 'A useful place.',
+        },
+    ]),
+    AppConfig.codesCatalogAsset: jsonEncode([
+      {
+        'id': 'code01',
+        'title': 'Code',
+        'code': 'TEST-001',
+        'district': 'District A',
+        'chapterMin': 1,
+        'hint': 'A hint.',
+      }
+    ]),
+    AppConfig.vehiclesCatalogAsset: jsonEncode([
+      {
+        'id': 'v01',
+        'name': 'Test Vehicle',
+        'category': 'Sportwagen',
+        'speed': 50,
+        'acceleration': 50,
+        'handling': 50,
+        'topSpeedKmh': 100,
+        'chapterMin': 1,
+      }
+    ]),
+    AppConfig.gearCatalogAsset: jsonEncode([
+      {
+        'id': 'g01',
+        'name': 'Test Gear',
+        'category': 'Utility',
+        'power': 50,
+        'control': 50,
+        'mobility': 50,
+        'chapterMin': 1,
+        'note': 'A note.',
+      }
+    ]),
+    AppConfig.safehousesCatalogAsset: jsonEncode([
+      {
+        'id': 's01',
+        'name': 'Test House',
+        'district': 'District A',
+        'x': 0.2,
+        'y': 0.2,
+        'chapterMin': 1,
+        'perk': 'A perk.',
+      }
+    ]),
+    AppConfig.contractsCatalogAsset: jsonEncode([
+      {
+        'id': 'ct01',
+        'title': 'Test Contract',
+        'district': 'District A',
+        'xp': 100,
+        'chapterMin': 1,
+      }
+    ]),
+  };
+  return AtlasRepository(loadAsset: (path) async => assets[path]! as String);
+}

@@ -1,0 +1,103 @@
+name: Deploy Flutter Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bootstrap web project
+        run: |
+          set -euo pipefail
+          if [ ! -d web ]; then
+            flutter create --org com.dukennstmich030 --project-name atlas_030 --platforms=web .
+            rm -f test/widget_test.dart
+          fi
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          index = Path("web/index.html")
+          text, count = re.subn(r"<title>.*?</title>", "<title>ATLAS 030</title>", index.read_text(), count=1, flags=re.I | re.S)
+          if count != 1:
+              raise SystemExit("Web title was not found")
+          index.write_text(text)
+
+          pwa = Path("web/manifest.json")
+          data = json.loads(pwa.read_text())
+          data["name"] = data["short_name"] = "ATLAS 030"
+          pwa.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+
+      - name: Build and verify web app
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          retry_delays=(15 45 90)
+          retry() {
+            local attempt status output
+            local pattern='(429|Too Many Requests|502|503|504|Connection reset|Read timed out)'
+            for attempt in 1 2 3; do
+              if output=$("$@" 2>&1); then
+                printf '%s\n' "$output"
+                return 0
+              else
+                status=$?
+              fi
+              printf '%s\n' "$output"
+              shopt -s nocasematch
+              [[ "$output" =~ $pattern ]] || return "$status"
+              (( attempt < 3 )) || return "$status"
+              echo "Transient error; retrying attempt $((attempt + 1))/3 after ${retry_delays[$((attempt - 1))]}s."
+              sleep "${retry_delays[$((attempt - 1))]}"
+            done
+          }
+          retry flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          retry flutter build web --release --base-href /atlas-030/
+
+      - uses: actions/configure-pages@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: build/web
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

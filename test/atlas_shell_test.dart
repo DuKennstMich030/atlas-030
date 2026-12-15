@@ -1,0 +1,64 @@
+import 'package:atlas_030/main.dart';
+import 'package:atlas_030/providers/atlas_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('Shell uses supplied state and gives feedback on tab changes', (tester) async {
+    final calls = <MethodCall>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    final state = AtlasState();
+    await tester.pumpWidget(AtlasApp(state: state));
+    expect(
+      Provider.of<AtlasState>(tester.element(find.byType(AtlasShell)), listen: false),
+      same(state),
+    );
+    expect(state.isLoading, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('atlas-tab-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Fahrzeuge'), findsOneWidget);
+    expect(calls.where((call) => call.method == 'HapticFeedback.vibrate'), hasLength(1));
+
+    await tester.tap(find.byKey(const ValueKey('atlas-tab-3')));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == 'HapticFeedback.vibrate'), hasLength(1));
+  });
+
+  testWidgets('Discovery searches catalogs and opens matching destinations', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    expect(state.error, isNull);
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'Hafenroller');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Hafenroller'));
+    await tester.tap(find.text('Hafenroller'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fahrzeuge'), findsOneWidget);
+    expect(find.text('Hafenroller'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('atlas-tab-0')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'Laternenpier');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Laternenpier'));
+    await tester.tap(find.text('Laternenpier'));
+    await tester.pumpAndSettle();
+    expect(state.selectedPin?.title, 'Laternenpier');
+    expect(find.text('KARTE'), findsOneWidget);
+  });
+}
