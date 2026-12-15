@@ -136,6 +136,7 @@ class _AtlasShellState extends State<AtlasShell> {
 
 class _NavigationItem extends StatelessWidget {
   const _NavigationItem({
+    super.key,
     required this.label,
     required this.icon,
     required this.selected,
