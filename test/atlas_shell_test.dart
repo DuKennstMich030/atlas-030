@@ -63,7 +63,7 @@ void main() {
     );
     await tester.ensureVisible(pinResult);
     await tester.tap(pinResult);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(state.selectedPin?.title, 'Laternenpier');
     expect(find.text('KARTE'), findsOneWidget);
   });
