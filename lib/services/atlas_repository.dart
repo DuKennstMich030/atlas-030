@@ -87,7 +87,7 @@ class AtlasRepository {
   Future<List<AtlasContract>> loadContracts() =>
       _loadCatalog(AppConfig.contractsCatalogAsset, AtlasContract.fromJson);
 
-  Future<List<T>> _loadCatalog<T>(
+  Future<List<T>> _loadCatalog<T extends Object>(
     String assetPath,
     T Function(Map<String, Object?>) fromJson,
   ) async {

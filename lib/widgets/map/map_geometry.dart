@@ -2,8 +2,6 @@ import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/models/atlas_safehouse.dart';
 import 'package:flutter/material.dart';
 
-import 'atlas_map_palette.dart';
-
 enum AtlasMapPointKind { pin, safehouse }
 enum AtlasMapLabelKind { place, district, water }
 
