@@ -1,0 +1,8 @@
+[
+  {"id":"s01","name":"Netzboden","district":"Nordhafen","x":0.19,"y":0.82,"chapterMin":1,"perk":"Ein ruhiger Ort, um Hafenrouten zu planen."},
+  {"id":"s02","name":"Leuchtfeuerstube","district":"Korallenbucht","x":0.48,"y":0.66,"chapterMin":2,"perk":"Schneller Zugang zu den östlichen Fußwegen."},
+  {"id":"s03","name":"Wohnung des Uhrmachers","district":"Altstadt-Kai","x":0.34,"y":0.47,"chapterMin":2,"perk":"Ein geschützter Ausgangspunkt nahe den Archivgassen."},
+  {"id":"s04","name":"Höhenschutzhütte","district":"Südkap","x":0.73,"y":0.35,"chapterMin":3,"perk":"Ein Rastplatz in der Nähe der Höhenwege."},
+  {"id":"s05","name":"Kanalwerkstatt","district":"Industrie-Pier","x":0.82,"y":0.72,"chapterMin":4,"perk":"Ein überdachter Ausgangspunkt am Industriekanal."},
+  {"id":"s06","name":"Außenwacht","district":"Lagunen-Insel","x":0.89,"y":0.25,"chapterMin":5,"perk":"Ein Aussichtspunkt zur Planung der letzten Runde."}
+]

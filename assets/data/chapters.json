@@ -1,0 +1,37 @@
+[
+  {
+    "id": 1,
+    "code": "EBBE",
+    "title": "Bei Ebbe",
+    "summary": "Erkunde die Küstenwege und richte einen ersten Unterschlupf ein.",
+    "accentHex": "#43A7D5"
+  },
+  {
+    "id": 2,
+    "code": "SEITENWIND",
+    "title": "Seitenwind",
+    "summary": "Erschließe die Zugänge zur Altstadt und folge der Signalspur.",
+    "accentHex": "#65C2A3"
+  },
+  {
+    "id": 3,
+    "code": "HÖHENWEG",
+    "title": "Auf dem Höhenweg",
+    "summary": "Erreiche die Siedlungen am Höhenzug und verbinde das Wegenetz.",
+    "accentHex": "#E7B45C"
+  },
+  {
+    "id": 4,
+    "code": "NACHTFAHRT",
+    "title": "Nachtfahrt",
+    "summary": "Erkunde das Industrieviertel nach Einbruch der Dunkelheit.",
+    "accentHex": "#C58BE8"
+  },
+  {
+    "id": 5,
+    "code": "WEITER HORIZONT",
+    "title": "Weiter Horizont",
+    "summary": "Schließe die letzte Runde durch die Inselgruppe ab.",
+    "accentHex": "#E47770"
+  }
+]

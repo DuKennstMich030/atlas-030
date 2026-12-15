@@ -1,0 +1,77 @@
+class AtlasPin {
+  const AtlasPin({
+    required this.id,
+    required this.title,
+    required this.district,
+    required this.category,
+    required this.x,
+    required this.y,
+    required this.chapterMin,
+    required this.missable,
+    required this.tip,
+  });
+
+  final String id;
+  final String title;
+  final String district;
+  final String category;
+  final double x;
+  final double y;
+  final int chapterMin;
+  final bool missable;
+  final String tip;
+
+  String get categoryLabel => atlasPinCategoryLabel(category);
+
+  factory AtlasPin.fromJson(Map<String, Object?> json) => AtlasPin(
+        id: _string(json, 'id'),
+        title: _string(json, 'title'),
+        district: _string(json, 'district'),
+        category: _string(json, 'category'),
+        x: _number(json, 'x'),
+        y: _number(json, 'y'),
+        chapterMin: _integer(json, 'chapterMin'),
+        missable: _boolean(json, 'missable'),
+        tip: _string(json, 'tip'),
+      );
+
+  static String _string(Map<String, Object?> json, String key) {
+    final value = json[key];
+    if (value is! String || value.trim().isEmpty) {
+      throw FormatException('Pin "$key" must be a non-empty string.');
+    }
+
+    return value;
+  }
+
+  static double _number(Map<String, Object?> json, String key) {
+    final value = json[key];
+    if (value is! num || !value.isFinite || value < 0 || value > 1) {
+      throw FormatException('Pin "$key" must be a normalized number from 0 to 1.');
+    }
+    return value.toDouble();
+  }
+
+  static int _integer(Map<String, Object?> json, String key) {
+    final value = json[key];
+    if (value is! int || value < 1 || value > 5) {
+      throw FormatException('Pin "$key" must be an integer from 1 to 5.');
+    }
+    return value;
+  }
+
+  static bool _boolean(Map<String, Object?> json, String key) {
+    final value = json[key];
+    if (value is! bool) throw FormatException('Pin "$key" must be a boolean.');
+    return value;
+  }
+}
+
+String atlasPinCategoryLabel(String category) => switch (category) {
+      'safe' => 'Tresor',
+      'collectible' => 'Sammelobjekt',
+      'intel' => 'Hinweis',
+      'landmark' => 'Sehenswürdigkeit',
+      'stash' => 'Versteck',
+      _ => category,
+    };
