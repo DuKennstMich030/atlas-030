@@ -16,11 +16,15 @@ class AtlasGeometryCache {
   final Map<String, _CachedPinGeometry> _projectedPins = {};
   final Map<Size, List<Path>> _landmassesBySize = {};
   final Map<Size, List<Path>> _highwaysBySize = {};
+  final Map<Size, List<Path>> _bathymetryBySize = {};
+  final Map<Size, List<Path>> _bridgesBySize = {};
+  final Map<Size, List<Path>> _portStructuresBySize = {};
+  final Map<Size, List<Path>> _buildingsBySize = {};
   final Map<_TextLayoutKey, TextPainter> _textPainters = {};
   List<AtlasMapLabel> _labels = const [];
-  List<AtlasMapLabel> _primaryLabels = const [];
   List<AtlasMapPoint>? _labelSource;
   Size? _labelSize;
+  double? _labelScale;
 
   List<AtlasMapPoint> resolvePoints({
     required List<AtlasPin> pins,
@@ -109,21 +113,54 @@ class AtlasGeometryCache {
     return highways;
   }
 
+  List<Path> resolveBathymetry(Size size) {
+    final cached = _bathymetryBySize[size];
+    if (cached != null) return cached;
+    final paths = List<Path>.unmodifiable(
+      _bathymetryContours.map((contour) => _buildContour(contour, size)),
+    );
+    _cacheGeometry(_bathymetryBySize, size, paths);
+    return paths;
+  }
+
+  List<Path> resolveBridges(Size size) => _resolvePaths(
+        _bridgesBySize,
+        size,
+        _bridgeCurves,
+      );
+
+  List<Path> resolvePortStructures(Size size) => _resolvePaths(
+        _portStructuresBySize,
+        size,
+        _portStructureCurves,
+      );
+
+  List<Path> resolveBuildings(Size size) {
+    final cached = _buildingsBySize[size];
+    if (cached != null) return cached;
+    final paths = List<Path>.unmodifiable(
+      _buildingFootprints.map(
+        (footprint) => _buildFootprint(footprint, size),
+      ),
+    );
+    _cacheGeometry(_buildingsBySize, size, paths);
+    return paths;
+  }
+
   List<AtlasMapLabel> resolveLabels(
     List<AtlasMapPoint> points,
     Size size, {
     required double scale,
   }) {
-    if (!identical(_labelSource, points) || _labelSize != size) {
+    if (!identical(_labelSource, points) ||
+        _labelSize != size ||
+        _labelScale != scale) {
       _labelSource = points;
       _labelSize = size;
-      _labels = _layoutLabels(points, size);
-      _primaryLabels = List<AtlasMapLabel>.unmodifiable(
-        _labels.where((label) => !label.secondary),
-      );
+      _labelScale = scale;
+      _labels = _layoutLabels(points, size, scale);
     }
-    if (scale >= 1.25) return _labels;
-    return _primaryLabels;
+    return _labels;
   }
 
   void dispose() {
@@ -133,11 +170,14 @@ class AtlasGeometryCache {
     _textPainters.clear();
   }
 
-  List<AtlasMapLabel> _layoutLabels(List<AtlasMapPoint> points, Size size) {
+  List<AtlasMapLabel> _layoutLabels(
+    List<AtlasMapPoint> points,
+    Size size,
+    double scale,
+  ) {
     if (size.width <= 4 || size.height <= 4) return const [];
 
-    final labels = <AtlasMapLabel>[];
-    final occupied = <Rect>[];
+    final candidates = <AtlasMapLabel>[];
     for (final waterLabel in _waterLabels) {
       final label = _makeLabel(
         pointId: waterLabel.id,
@@ -146,9 +186,9 @@ class AtlasGeometryCache {
         kind: AtlasMapLabelKind.water,
         secondary: false,
         size: size,
-        occupied: occupied,
+        scale: scale,
       );
-      if (label != null) labels.add(label);
+      if (label != null) candidates.add(label);
     }
 
     final districtPoints = <String, List<AtlasMapPoint>>{};
@@ -157,42 +197,77 @@ class AtlasGeometryCache {
         districtPoints.putIfAbsent(point.district, () => []).add(point);
       }
     }
+    final districts = <AtlasMapPoint>[];
     for (final entry in districtPoints.entries) {
       final group = entry.value;
       final anchor = Offset(
         group.map((point) => point.x).reduce((a, b) => a + b) / group.length,
         group.map((point) => point.y).reduce((a, b) => a + b) / group.length,
       );
-      final label = _makeLabel(
-        pointId: 'district:${entry.key}',
-        text: entry.key.toUpperCase(),
-        anchor: anchor,
-        kind: AtlasMapLabelKind.district,
-        secondary: false,
-        size: size,
-        occupied: occupied,
+      districts.add(
+        AtlasMapPoint(
+          id: 'district:${entry.key}',
+          label: entry.key.toUpperCase(),
+          category: '',
+          x: anchor.dx,
+          y: anchor.dy,
+          kind: AtlasMapPointKind.pin,
+        ),
       );
-      if (label != null) labels.add(label);
     }
 
-    final orderedPoints = <AtlasMapPoint>[
-      ...points.where((point) => point.isPrimary),
-      ...points.where((point) => !point.isPrimary),
-    ];
-    for (final point in orderedPoints) {
-      final secondary = !point.isPrimary;
+    final primaryPoints = points.where((point) => point.isPrimary).toList()
+      ..sort((first, second) {
+        final firstSelected = first.id == _selectedPinId;
+        final secondSelected = second.id == _selectedPinId;
+        if (firstSelected != secondSelected) return firstSelected ? -1 : 1;
+        return first.id.compareTo(second.id);
+      });
+    final ordinaryPoints = points.where((point) => !point.isPrimary).toList();
+    if (scale >= 1.85) {
+      for (final point in [...primaryPoints, ...ordinaryPoints]) {
+        final label = _makeLabel(
+          pointId: point.id,
+          text: point.label,
+          anchor: Offset(point.x, point.y),
+          kind: AtlasMapLabelKind.place,
+          secondary: !point.isPrimary,
+          size: size,
+          scale: scale,
+        );
+        if (label != null) candidates.add(label);
+      }
+    }
+
+    for (final point in districts) {
       final label = _makeLabel(
         pointId: point.id,
         text: point.label,
         anchor: Offset(point.x, point.y),
-        kind: AtlasMapLabelKind.place,
-        secondary: secondary,
+        kind: AtlasMapLabelKind.district,
+        secondary: false,
         size: size,
-        occupied: occupied,
+        scale: scale,
       );
-      if (label != null) labels.add(label);
+      if (label != null) candidates.add(label);
     }
-    return List<AtlasMapLabel>.unmodifiable(labels);
+
+    final collisionRects = candidates
+        .map((label) => Rect.fromLTWH(
+              label.left * scale,
+              label.top * scale,
+              label.width,
+              label.height,
+            ))
+        .toList(growable: false);
+    final visibleIndices = suppressAtlasLabelCollisions(
+      collisionRects,
+      priorityOrder: List.generate(candidates.length, (index) => index),
+    ).toSet();
+    return List<AtlasMapLabel>.unmodifiable([
+      for (var index = 0; index < candidates.length; index++)
+        if (visibleIndices.contains(index)) candidates[index],
+    ]);
   }
 
   AtlasMapLabel? _makeLabel({
@@ -202,7 +277,7 @@ class AtlasGeometryCache {
     required AtlasMapLabelKind kind,
     required bool secondary,
     required Size size,
-    required List<Rect> occupied,
+    required double scale,
   }) {
     final style = switch (kind) {
       AtlasMapLabelKind.place => TextStyle(
@@ -224,6 +299,9 @@ class AtlasGeometryCache {
           letterSpacing: 1.2,
         ),
     };
+    final safeScale = scale.clamp(0.85, 6).toDouble();
+    final screenWidth = size.width * safeScale;
+    final screenHeight = size.height * safeScale;
     final maxWidth = math
         .max(1.0, math.min(kind == AtlasMapLabelKind.water ? 110.0 : 140.0, size.width - 16))
         .toDouble();
@@ -232,39 +310,57 @@ class AtlasGeometryCache {
     final paddingY = kind == AtlasMapLabelKind.water ? 2.0 : 4.0;
     final width = math.min(
       textPainter.width + paddingX * 2,
-      size.width - 4,
+      screenWidth - 4,
     ).toDouble();
     final height = math.min(
       textPainter.height + paddingY * 2,
-      size.height - 4,
+      screenHeight - 4,
     ).toDouble();
     final centered = kind != AtlasMapLabelKind.place;
-    final xOffset = anchor.dx * size.width +
+    final xOffset = anchor.dx * screenWidth +
         (centered ? -width / 2 : 13);
-    final yOffset = anchor.dy * size.height +
+    final yOffset = anchor.dy * screenHeight +
         (centered ? -height / 2 : -height - 4);
     final left = xOffset
-        .clamp(2.0, math.max(2.0, size.width - width - 2).toDouble())
+        .clamp(2.0, math.max(2.0, screenWidth - width - 2).toDouble())
         .toDouble();
     final top = yOffset
-        .clamp(2.0, math.max(2.0, size.height - height - 2).toDouble())
+        .clamp(2.0, math.max(2.0, screenHeight - height - 2).toDouble())
         .toDouble();
-    final rect = Rect.fromLTWH(left, top, width, height);
-    if (secondary && occupied.any((existing) => existing.overlaps(rect))) {
-      return null;
-    }
-    occupied.add(rect);
     return AtlasMapLabel(
       pointId: pointId,
       text: text,
-      left: left,
-      top: top,
+      left: left / safeScale,
+      top: top / safeScale,
       width: width,
       height: height,
       secondary: secondary,
       kind: kind,
       textPainter: textPainter,
     );
+  }
+
+  List<Path> _resolvePaths(
+    Map<Size, List<Path>> cache,
+    Size size,
+    List<List<Offset>> curves,
+  ) {
+    final cached = cache[size];
+    if (cached != null) return cached;
+    final paths = List<Path>.unmodifiable(
+      curves.map((curve) => _buildLine(curve, size)),
+    );
+    _cacheGeometry(cache, size, paths);
+    return paths;
+  }
+
+  void _cacheGeometry(
+    Map<Size, List<Path>> cache,
+    Size size,
+    List<Path> paths,
+  ) {
+    if (cache.length >= 4) cache.clear();
+    cache[size] = paths;
   }
 
   TextPainter _textPainterFor(
@@ -508,3 +604,84 @@ const _highwayCurves = <List<Offset>>[
     Offset(.94, .61),
   ],
 ];
+
+const _bathymetryContours = <({Offset center, double radiusX, double radiusY})>[
+  (center: Offset(.29, .45), radiusX: .13, radiusY: .18),
+  (center: Offset(.29, .45), radiusX: .18, radiusY: .24),
+  (center: Offset(.29, .45), radiusX: .23, radiusY: .30),
+  (center: Offset(.57, .51), radiusX: .13, radiusY: .20),
+  (center: Offset(.57, .51), radiusX: .18, radiusY: .26),
+  (center: Offset(.57, .51), radiusX: .23, radiusY: .32),
+  (center: Offset(.82, .37), radiusX: .12, radiusY: .16),
+  (center: Offset(.82, .37), radiusX: .17, radiusY: .22),
+  (center: Offset(.82, .37), radiusX: .22, radiusY: .28),
+];
+
+const _bridgeCurves = <List<Offset>>[
+  [Offset(.34, .48), Offset(.37, .47), Offset(.40, .49), Offset(.44, .48)],
+  [Offset(.61, .57), Offset(.65, .56), Offset(.69, .58), Offset(.73, .57)],
+];
+
+const _portStructureCurves = <List<Offset>>[
+  [
+    Offset(.08, .74),
+    Offset(.11, .73),
+    Offset(.17, .76),
+    Offset(.17, .80),
+    Offset(.12, .80),
+    Offset(.08, .74),
+  ],
+  [
+    Offset(.65, .70),
+    Offset(.68, .69),
+    Offset(.74, .71),
+    Offset(.75, .75),
+    Offset(.70, .77),
+    Offset(.65, .70),
+  ],
+  [
+    Offset(.78, .27),
+    Offset(.88, .27),
+    Offset(.89, .30),
+    Offset(.78, .30),
+    Offset(.78, .27),
+  ],
+];
+
+const _buildingFootprints = <List<Offset>>[
+  [Offset(.12, .72), Offset(.14, .72), Offset(.14, .74), Offset(.12, .74)],
+  [Offset(.16, .69), Offset(.18, .69), Offset(.18, .71), Offset(.16, .71)],
+  [Offset(.20, .73), Offset(.23, .73), Offset(.23, .75), Offset(.20, .75)],
+  [Offset(.25, .77), Offset(.27, .77), Offset(.27, .79), Offset(.25, .79)],
+  [Offset(.29, .42), Offset(.32, .42), Offset(.32, .44), Offset(.29, .44)],
+  [Offset(.34, .46), Offset(.36, .46), Offset(.36, .48), Offset(.34, .48)],
+  [Offset(.39, .43), Offset(.42, .43), Offset(.42, .45), Offset(.39, .45)],
+  [Offset(.43, .47), Offset(.45, .47), Offset(.45, .49), Offset(.43, .49)],
+  [Offset(.70, .64), Offset(.73, .64), Offset(.73, .66), Offset(.70, .66)],
+  [Offset(.75, .68), Offset(.78, .68), Offset(.78, .70), Offset(.75, .70)],
+  [Offset(.81, .63), Offset(.84, .63), Offset(.84, .65), Offset(.81, .65)],
+  [Offset(.84, .71), Offset(.87, .71), Offset(.87, .73), Offset(.84, .73)],
+];
+
+Path _buildFootprint(List<Offset> points, Size size) {
+  final path = Path()
+    ..moveTo(points.first.dx * size.width, points.first.dy * size.height);
+  for (final point in points.skip(1)) {
+    path.lineTo(point.dx * size.width, point.dy * size.height);
+  }
+  return path..close();
+}
+
+Path _buildContour(
+  ({Offset center, double radiusX, double radiusY}) contour,
+  Size size,
+) =>
+    Path()
+      ..addOval(Rect.fromCenter(
+        center: Offset(
+          contour.center.dx * size.width,
+          contour.center.dy * size.height,
+        ),
+        width: contour.radiusX * size.width,
+        height: contour.radiusY * size.height,
+      ));

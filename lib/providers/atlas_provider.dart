@@ -67,6 +67,8 @@ class AtlasState extends ChangeNotifier {
   String? _districtFilter;
   String _query = '';
   int _activeChapter = 1;
+  double _viewportCenterX = 0.5;
+  double _viewportCenterY = 0.5;
   bool _isLoading = false;
   Object? _error;
   bool _storageWritable = true;
@@ -91,6 +93,12 @@ class AtlasState extends ChangeNotifier {
   bool get isLoading => _isLoading;
   Object? get error => _error;
   int get hiddenCount => _currentSearch.hiddenCount;
+  int get dailyContractsCompleted => _completedContractIds.length;
+  AtlasExplorerProgress get explorerProgress =>
+      AtlasExplorerProgress.fromCounts(
+        completedPins: _completedPinIds.length,
+        dailyContractsCompleted: dailyContractsCompleted,
+      );
 
   AtlasVehicle? get activeVehicle => _findById(_vehicles, _activeVehicleId);
   AtlasSafehouse? get activeSafehouse =>
@@ -98,15 +106,38 @@ class AtlasState extends ChangeNotifier {
   AtlasSafehouse? get selectedSafehouse => activeSafehouse;
   AtlasVehicle? get selectedVehicle => activeVehicle;
 
-  AtlasPin? get nextRoutePin =>
-      _routePinIds.isEmpty ? null : _findById(_pins, _routePinIds.first);
+  AtlasPin? get nextRoutePin {
+    for (final id in _routePinIds) {
+      final pin = _findById(_pins, id);
+      if (pin != null && !_completedPinIds.contains(id)) return pin;
+    }
+    final targets = radarPins;
+    return targets.isEmpty ? null : targets.first;
+  }
 
-  List<AtlasPin> get radarPins => List.unmodifiable(
-        _routePinIds
-            .take(3)
-            .map((id) => _findById(_pins, id))
-            .whereType<AtlasPin>(),
-      );
+  List<AtlasPin> get radarPins {
+    final openPins = _pins
+        .where((pin) =>
+            pin.chapterMin <= _activeChapter &&
+            !_completedPinIds.contains(pin.id))
+        .toList();
+    if (_routePinIds.isNotEmpty) {
+      final queued = _routePinIds
+          .map((id) => _findById(openPins, id))
+          .whereType<AtlasPin>()
+          .toList(growable: false);
+      return List.unmodifiable(queued.take(3));
+    }
+    final originX = activeSafehouse?.x ?? _viewportCenterX;
+    final originY = activeSafehouse?.y ?? _viewportCenterY;
+    openPins.sort((first, second) {
+      final firstDistance = _distanceSquared(first.x, first.y, originX, originY);
+      final secondDistance =
+          _distanceSquared(second.x, second.y, originX, originY);
+      return firstDistance.compareTo(secondDistance);
+    });
+    return List.unmodifiable(openPins.take(3));
+  }
 
   AtlasSearchResult get _currentSearch => _searchEngine.search(
       pins: _pins,
@@ -150,32 +181,19 @@ class AtlasState extends ChangeNotifier {
   int get allCatalogHiddenCount => catalogSearchResult.hiddenCount;
 
   double get routeDistanceKm {
-    final route = _routePinIds
-        .map((id) => _findById(_pins, id))
-        .whereType<AtlasPin>()
-        .toList(growable: false);
-    if (route.isEmpty) return 0;
-
-    var distance = 0.0;
-    var previousX = activeSafehouse?.x;
-    var previousY = activeSafehouse?.y;
-    for (final pin in route) {
-      if (previousX != null && previousY != null) {
-        final dx = (pin.x - previousX) * AppConfig.mapWidthKm;
-        final dy = (pin.y - previousY) * AppConfig.mapHeightKm;
-        distance += math.sqrt(dx * dx + dy * dy);
-      }
-      previousX = pin.x;
-      previousY = pin.y;
-    }
-    return distance;
+    final target = nextRoutePin;
+    if (target == null) return 0;
+    final originX = activeSafehouse?.x ?? _viewportCenterX;
+    final originY = activeSafehouse?.y ?? _viewportCenterY;
+    final dx = (target.x - originX) * AppConfig.mapWidthKm;
+    final dy = (target.y - originY) * AppConfig.mapHeightKm;
+    return math.sqrt(dx * dx + dy * dy);
   }
 
-  double get routeEtaMinutes {
-    final speed = activeVehicle?.topSpeedKmh ?? 0;
-    if (routeDistanceKm <= 0 || speed <= 0) return 0;
-    return routeDistanceKm / speed * 60;
-  }
+  double get routeEtaMinutes => atlasTravelTimeMinutes(
+        routeDistanceKm,
+        activeVehicle?.topSpeedKmh ?? 45,
+      ).toDouble();
 
   Future<void> load() async {
     _isLoading = true;
@@ -264,6 +282,14 @@ class AtlasState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setViewportCenter(double x, double y) {
+    if ((x - _viewportCenterX).abs() < 0.02 &&
+        (y - _viewportCenterY).abs() < 0.02) return;
+    _viewportCenterX = x.clamp(0.0, 1.0).toDouble();
+    _viewportCenterY = y.clamp(0.0, 1.0).toDouble();
+    if (activeSafehouse == null) notifyListeners();
+  }
+
   void setActiveChapter(int chapter) {
     final next = _clampChapter(chapter);
     if (next == _activeChapter) return;
@@ -321,7 +347,14 @@ class AtlasState extends ChangeNotifier {
     final pin = _findById(_pins, id);
     if (pin == null || pin.chapterMin > _activeChapter) return;
     final updated = Set<String>.from(_completedPinIds);
-    if (!updated.add(id)) updated.remove(id);
+    final newlyCompleted = updated.add(id);
+    if (!newlyCompleted) {
+      updated.remove(id);
+    } else {
+      _routePinIds = List.unmodifiable(
+        _routePinIds.where((routeId) => routeId != id),
+      );
+    }
     _completedPinIds = Set.unmodifiable(updated);
     _persist();
     notifyListeners();
@@ -341,6 +374,7 @@ class AtlasState extends ChangeNotifier {
     final pin = _findById(_pins, id);
     if (pin == null ||
         pin.chapterMin > _activeChapter ||
+        _completedPinIds.contains(id) ||
         _routePinIds.contains(id) ||
         _routePinIds.length >= AppConfig.maxRouteStops) {
       return false;
@@ -360,12 +394,26 @@ class AtlasState extends ChangeNotifier {
   }
 
   void completeNextRoutePin() {
-    if (_routePinIds.isEmpty) return;
-    final completedId = _routePinIds.first;
-    _routePinIds = List.unmodifiable(_routePinIds.skip(1));
+    final target = nextRoutePin;
+    if (target == null) return;
+    final completedId = target.id;
+    _routePinIds = List.unmodifiable(
+      _routePinIds.where((id) => id != completedId),
+    );
     _completedPinIds = Set.unmodifiable({..._completedPinIds, completedId});
     _persist();
     notifyListeners();
+  }
+
+  static double _distanceSquared(
+    double x,
+    double y,
+    double originX,
+    double originY,
+  ) {
+    final dx = x - originX;
+    final dy = y - originY;
+    return dx * dx + dy * dy;
   }
 
   Future<String> exportBackup() async {
@@ -445,7 +493,9 @@ class AtlasState extends ChangeNotifier {
     _completedContractIds = Set.unmodifiable(completedContractList);
     _activeVehicleId = importedValidVehicle;
     _activeSafehouseId = importedValidSafehouse;
-    _routePinIds = List.unmodifiable(routeList);
+    _routePinIds = List.unmodifiable(
+      routeList.where((id) => !completedPinList.contains(id)),
+    );
     _refreshSelection();
     _persist();
     notifyListeners();
@@ -481,7 +531,11 @@ class AtlasState extends ChangeNotifier {
         .toSet();
     final unique = <String>[];
     for (final id in requested) {
-      if (validIds.contains(id) && !unique.contains(id)) unique.add(id);
+      if (validIds.contains(id) &&
+          !_completedPinIds.contains(id) &&
+          !unique.contains(id)) {
+        unique.add(id);
+      }
       if (unique.length == AppConfig.maxRouteStops) break;
     }
     return List.unmodifiable(unique);

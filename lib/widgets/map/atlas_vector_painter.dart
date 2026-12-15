@@ -8,6 +8,10 @@ class AtlasVectorPainter extends CustomPainter {
     required this.points,
     required this.landmasses,
     required this.highways,
+    required this.bathymetry,
+    required this.bridges,
+    required this.portStructures,
+    required this.buildings,
     required this.labels,
     required this.scale,
     this.selectedPinId,
@@ -16,6 +20,10 @@ class AtlasVectorPainter extends CustomPainter {
   final List<AtlasMapPoint> points;
   final List<Path> landmasses;
   final List<Path> highways;
+  final List<Path> bathymetry;
+  final List<Path> bridges;
+  final List<Path> portStructures;
+  final List<Path> buildings;
   final List<AtlasMapLabel> labels;
   final double scale;
   final String? selectedPinId;
@@ -29,8 +37,15 @@ class AtlasVectorPainter extends CustomPainter {
     );
     _paintOceanGrid(canvas, size);
 
+    final contourPaint = Paint()
+      ..color = AtlasMapPalette.bathymetry.withValues(alpha: 0.58)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8 / mapScale;
+    for (final contour in bathymetry) {
+      canvas.drawPath(contour, contourPaint);
+    }
+
     final landPaint = Paint()
-      ..color = AtlasMapPalette.land
       ..style = PaintingStyle.fill;
     final coastUnderlayPaint = Paint()
       ..color = AtlasMapPalette.ocean
@@ -41,9 +56,36 @@ class AtlasVectorPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.25 / mapScale;
     for (final landmass in landmasses) {
+      landPaint.shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [AtlasMapPalette.landLight, AtlasMapPalette.land],
+      ).createShader(landmass.getBounds());
       canvas.drawPath(landmass, landPaint);
+      landPaint.shader = null;
       canvas.drawPath(landmass, coastUnderlayPaint);
       canvas.drawPath(landmass, coastPaint);
+    }
+
+    final buildingFill = Paint()
+      ..color = AtlasMapPalette.architecture.withValues(alpha: 0.36)
+      ..style = PaintingStyle.fill;
+    final buildingOutline = Paint()
+      ..color = AtlasMapPalette.text.withValues(alpha: 0.14)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7 / mapScale;
+    if (mapScale >= 1.45) {
+      for (final building in buildings) {
+        canvas.drawPath(building, buildingFill);
+        canvas.drawPath(building, buildingOutline);
+      }
+    }
+
+    final pierFill = Paint()
+      ..color = AtlasMapPalette.pier.withValues(alpha: 0.72)
+      ..style = PaintingStyle.fill;
+    for (final structure in portStructures) {
+      canvas.drawPath(structure, pierFill);
     }
 
     final highwayOutlinePaint = Paint()
@@ -63,11 +105,29 @@ class AtlasVectorPainter extends CustomPainter {
       canvas.drawPath(highway, highwayPaint);
     }
 
+    final bridgeOutlinePaint = Paint()
+      ..color = AtlasMapPalette.landLight
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 5 / mapScale;
+    final bridgePaint = Paint()
+      ..color = AtlasMapPalette.text
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2 / mapScale;
+    for (final bridge in bridges) {
+      canvas.drawPath(bridge, bridgeOutlinePaint);
+      canvas.drawPath(bridge, bridgePaint);
+    }
+
     final markerRadius = 5.5 / mapScale;
     final selectedPaint = Paint()..color = AtlasMapPalette.accent;
-    final routePaint = Paint()..color = AtlasMapPalette.coastLight;
     final safehousePaint = Paint()..color = AtlasMapPalette.accent;
     final pinPaint = Paint()..color = AtlasMapPalette.text;
+    final pinOutlinePaint = Paint()
+      ..color = AtlasMapPalette.background
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5 / mapScale;
     for (final point in points) {
       final offset = Offset(point.x * size.width, point.y * size.height);
       final isSelected =
@@ -75,11 +135,18 @@ class AtlasVectorPainter extends CustomPainter {
       final paint = switch (point.kind) {
         AtlasMapPointKind.safehouse => safehousePaint,
         AtlasMapPointKind.pin when isSelected => selectedPaint,
-        AtlasMapPointKind.pin when point.isRadar => routePaint,
-        AtlasMapPointKind.pin => pinPaint,
+        AtlasMapPointKind.pin => _categoryColor(point.category),
       };
       final radius = isSelected ? markerRadius * 1.5 : markerRadius;
       canvas.drawCircle(offset, radius, paint);
+      if (point.kind == AtlasMapPointKind.pin) {
+        canvas.drawCircle(offset, radius, pinOutlinePaint);
+        canvas.drawCircle(
+          offset,
+          radius * 0.34,
+          Paint()..color = isSelected ? AtlasMapPalette.background : pinPaint.color,
+        );
+      }
       if (isSelected ||
           point.isRadar ||
           point.kind == AtlasMapPointKind.safehouse) {
@@ -96,11 +163,21 @@ class AtlasVectorPainter extends CustomPainter {
             ..strokeWidth = 1.2 / mapScale,
         );
       }
+
     }
     for (final label in labels) {
       _paintLabel(canvas, label, mapScale);
     }
   }
+
+  Color _categoryColor(String category) => switch (category) {
+        'landmark' => const Color(0xFFFFC857),
+        'collectible' => const Color(0xFF76E0B5),
+        'intel' => const Color(0xFF8FBDFF),
+        'stash' => const Color(0xFFFF8F70),
+        'safe' => const Color(0xFFD8A8FF),
+        _ => AtlasMapPalette.text,
+      };
 
   void _paintLabel(Canvas canvas, AtlasMapLabel label, double mapScale) {
     final horizontalPadding =
@@ -166,6 +243,10 @@ class AtlasVectorPainter extends CustomPainter {
       !identical(points, oldDelegate.points) ||
       !identical(landmasses, oldDelegate.landmasses) ||
       !identical(highways, oldDelegate.highways) ||
+      !identical(bathymetry, oldDelegate.bathymetry) ||
+      !identical(bridges, oldDelegate.bridges) ||
+      !identical(portStructures, oldDelegate.portStructures) ||
+      !identical(buildings, oldDelegate.buildings) ||
       !identical(labels, oldDelegate.labels) ||
       scale != oldDelegate.scale ||
       selectedPinId != oldDelegate.selectedPinId;

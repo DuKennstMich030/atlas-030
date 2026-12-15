@@ -5,6 +5,10 @@ abstract final class AtlasMapPalette {
   static const surface = Color(0xFF0E1629);
   static const ocean = Color(0xFF0B2354);
   static const land = Color(0xFF11367A);
+  static const landLight = Color(0xFF28589A);
+  static const bathymetry = Color(0xFF1E5FA8);
+  static const architecture = Color(0xFF356BA7);
+  static const pier = Color(0xFF7194B8);
   static const coast = Color(0xFF1854B0);
   static const coastLight = Color(0xFF2472DB);
   static const accent = Color(0xFF38BDF8);

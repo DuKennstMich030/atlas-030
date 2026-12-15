@@ -1,15 +1,96 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' show Rect, Size;
 
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/atlas_search_engine.dart';
+import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
+import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('explorer rank progression is deterministic from saved counts', () {
+    final progress = AtlasExplorerProgress.fromCounts(
+      completedPins: 4,
+      dailyContractsCompleted: 1,
+    );
+
+    expect(progress.xp, 650);
+    expect(progress.level, 2);
+    expect(progress.rank, 'Pfadfinder');
+    expect(progress.rankFraction, 0.3);
+    expect(progress.xpToNextRank, 350);
+  });
+
+  test('distance, travel time, and integer stat formatting stay concise', () {
+    expect(formatAtlasDistance(0.45), '450 m');
+    expect(formatAtlasDistance(2.44), '2,4 km');
+    expect(atlasTravelTimeMinutes(14, 280), 3);
+    expect(atlasTravelTimeMinutes(0, 0), 0);
+    expect(formatAtlasStat(54), '54');
+    expect(formatAtlasStat(54.5), '54.5');
+  });
+
+  test('screen-space label collision guard keeps the first priority', () {
+    final visible = suppressAtlasLabelCollisions(
+      [
+        const Rect.fromLTWH(0, 0, 30, 20),
+        const Rect.fromLTWH(10, 5, 30, 20),
+        const Rect.fromLTWH(48, 0, 20, 20),
+      ],
+      priorityOrder: [1, 0, 2],
+    );
+
+    expect(visible, [1, 2]);
+  });
+
+  test('map pin labels stay hidden in overview and prioritize selection', () {
+    final pins = [
+      const AtlasPin(
+        id: 'p01',
+        title: 'Erster Ort',
+        district: 'Nordhafen',
+        category: 'landmark',
+        x: 0.4,
+        y: 0.5,
+        chapterMin: 1,
+        missable: false,
+        tip: 'Ein Hinweis.',
+      ),
+      const AtlasPin(
+        id: 'p02',
+        title: 'Zweiter Ort',
+        district: 'Nordhafen',
+        category: 'intel',
+        x: 0.405,
+        y: 0.5,
+        chapterMin: 1,
+        missable: false,
+        tip: 'Ein weiterer Hinweis.',
+      ),
+    ];
+    final cache = AtlasGeometryCache();
+    final points = cache.resolvePoints(
+      pins: pins,
+      safehouse: null,
+      selectedPinId: 'p01',
+      radarPinIds: const {'p01', 'p02'},
+    );
+
+    final overview = cache.resolveLabels(points, const Size(400, 300), scale: 1);
+    expect(overview.where((label) => label.kind == AtlasMapLabelKind.place), isEmpty);
+
+    final zoomed = cache.resolveLabels(points, const Size(400, 300), scale: 2);
+    expect(zoomed.any((label) => label.pointId == 'p01'), isTrue);
+    expect(zoomed.any((label) => label.pointId == 'p02'), isFalse);
+    cache.dispose();
+  });
 
   test('bundled catalogs contain the required owned records', () async {
     final catalog = await AtlasRepository().loadCatalog();
@@ -155,13 +236,15 @@ void main() {
 
     expect(state.completedPinIds, contains('p01'));
     expect(state.completedContractIds, contains('ct01'));
+    expect(state.explorerProgress.xp, 350);
     expect(state.searchResults, hasLength(6));
 
-    for (var index = 1; index <= 5; index++) {
+    expect(state.addRoutePin('p01'), isFalse);
+    for (var index = 2; index <= 6; index++) {
       expect(state.addRoutePin('p0$index'), isTrue);
     }
     expect(state.routePinIds, hasLength(5));
-    expect(state.addRoutePin('p06'), isFalse);
+    expect(state.addRoutePin('p07'), isFalse);
     expect(state.hiddenCount, 1);
     await state.flushPendingSaves();
     final preferences = await SharedPreferences.getInstance();
@@ -171,7 +254,7 @@ void main() {
     );
     expect(
       preferences.getStringList(AppConfig.routePinIdsPreferenceKey),
-      ['p01', 'p02', 'p03', 'p04', 'p05'],
+      ['p02', 'p03', 'p04', 'p05', 'p06'],
     );
 
     state.setActiveChapter(3);
@@ -184,6 +267,42 @@ void main() {
     state.setActiveChapter(3);
     expect(state.hiddenCount, 0);
     expect(state.searchResults, hasLength(7));
+    state.dispose();
+  });
+
+  test('radar selects nearest target without a safehouse or manual route',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      AppConfig.completedPinIdsPreferenceKey: ['p04', 'p05', 'p06'],
+    });
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+
+    expect(state.routePinIds, isEmpty);
+    expect(state.activeSafehouse, isNull);
+    expect(state.nextRoutePin?.id, 'p03');
+    expect(state.radarPins.first.id, 'p03');
+    expect(state.routeDistanceKm, closeTo(14 * math.sqrt(0.08), 0.0001));
+    expect(state.routeEtaMinutes, 6);
+
+    state.completeNextRoutePin();
+    expect(state.completedPinIds, contains('p03'));
+    expect(state.routePinIds, isEmpty);
+    await state.flushPendingSaves();
+    state.dispose();
+  });
+
+  test('active safehouse and vehicle drive target distance and ETA', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    state.setActiveSafehouse('s01');
+    state.setActiveVehicle('v01');
+    state.addRoutePin('p03');
+
+    expect(state.routeDistanceKm, closeTo(14 * math.sqrt(0.02), 0.0001));
+    expect(state.routeEtaMinutes, 2);
+    await state.flushPendingSaves();
     state.dispose();
   });
 

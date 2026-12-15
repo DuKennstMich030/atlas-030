@@ -18,6 +18,8 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   late final TextEditingController _search;
+  String _selectedCategory = 'Alle';
+  bool _showAllRecommendations = false;
 
   @override
   void initState() {
@@ -39,7 +41,32 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
     final progress = state.progress;
     final chapter = state.activeChapter;
-    final results = state.allSearchResults;
+    final results = state.allSearchResults.toList()
+      ..sort((first, second) {
+        final firstRank = _searchRank(first, state.query);
+        final secondRank = _searchRank(second, state.query);
+        final rankDifference = firstRank.compareTo(secondRank);
+        return rankDifference != 0
+            ? rankDifference
+            : first.title.compareTo(second.title);
+      });
+    final visibleResults = results
+        .where((entry) => _matchesCategory(entry, _selectedCategory))
+        .toList(growable: false);
+    final isCuratedHome = state.query.trim().isEmpty &&
+        _selectedCategory == 'Alle' &&
+        !_showAllRecommendations;
+    final recommendations = _curateRecommendations(results);
+    final catalogTotal = state.pins.length +
+        state.codes.length +
+        state.vehicles.length +
+        state.gear.length +
+        state.safehouses.length;
+    final unlockedCatalog = state.pins.where((item) => item.chapterMin <= chapter).length +
+        state.codes.where((item) => item.chapterMin <= chapter).length +
+        state.vehicles.where((item) => item.chapterMin <= chapter).length +
+        state.gear.where((item) => item.chapterMin <= chapter).length +
+        state.safehouses.where((item) => item.chapterMin <= chapter).length;
     final completed = state.completedPinIds;
     final openPins = state.pins.where((pin) =>
         pin.chapterMin <= chapter && !completed.contains(pin.id));
@@ -75,7 +102,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('STORY-SHIELD · AKTIVES KAPITEL', style: TextStyle(color: AtlasColors.muted, fontSize: 11, letterSpacing: 1)),
                     const SizedBox(height: 4),
-                    Text(chapter > 0 && chapter <= state.chapters.length ? state.chapters[chapter - 1].title : 'Kapitel $chapter', style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      'Kap. $chapter · ${chapter > 0 && chapter <= state.chapters.length ? state.chapters[chapter - 1].title : 'Kapitel $chapter'}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ])),
                   const Icon(Icons.chevron_right, color: AtlasColors.accent),
                 ]),
@@ -94,6 +124,26 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             const Text('DEIN FORTSCHRITT', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1)),
             const SizedBox(height: 6),
             Text('${progress.completedCount} / ${progress.totalCount} erledigt', style: const TextStyle(color: AtlasColors.accent)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: Text(
+                'Explorer-Rang ${state.explorerProgress.level} · ${state.explorerProgress.rank}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              )),
+              Text('${state.explorerProgress.xp} XP', style: const TextStyle(color: AtlasColors.accent, fontSize: 12)),
+            ]),
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: state.explorerProgress.rankFraction,
+                minHeight: 5,
+                backgroundColor: AtlasColors.surfaceRaised,
+                color: AtlasColors.accent,
+              ),
+            ),
           ])),
         ])),
         const SizedBox(height: 12),
@@ -130,18 +180,86 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           Expanded(child: _Metric(label: 'KAPITEL', value: '$chapter / ${state.chapters.length}')),
         ]),
         const SizedBox(height: 24),
-        TextField(controller: _search, onChanged: state.setQuery, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Kapitel, Orte, Ausrüstung und mehr suchen')),
+        TextField(
+          controller: _search,
+          onChanged: (value) => setState(() {
+            _showAllRecommendations = false;
+            state.setQuery(value);
+          }),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hintText: 'Orte, Codes, Fahrzeuge suchen…',
+          ),
+        ),
         const SizedBox(height: 12),
-        Text('${state.allCatalogHiddenCount} durch das Kapitel ausgeblendet', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AtlasColors.muted)),
+        Wrap(
+          spacing: 7,
+          runSpacing: 4,
+          children: [
+            for (final category in ['Alle', 'Orte', 'Codes', 'Fahrzeuge', 'Ausrüstung'])
+              ChoiceChip(
+                label: Text(category),
+                selected: _selectedCategory == category,
+                onSelected: (_) => setState(() {
+                  _selectedCategory = category;
+                  _showAllRecommendations = false;
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          '$unlockedCatalog von $catalogTotal freigeschaltet',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AtlasColors.muted),
+        ),
+        if (state.allCatalogHiddenCount > 0) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Story-Shield: ${state.allCatalogHiddenCount} passende Einträge warten in späteren Kapiteln.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AtlasColors.accent),
+          ),
+        ],
         const SizedBox(height: 16),
         if (state.isLoading)
           const Center(child: CircularProgressIndicator())
         else if (state.error != null)
           AtlasCard(child: Column(children: [const Text('Die Daten konnten nicht geladen werden.'), TextButton(onPressed: state.load, child: const Text('Erneut versuchen'))]))
-        else if (results.isEmpty)
+        else if (isCuratedHome && recommendations.isEmpty)
+          const AtlasEmptyState(icon: Icons.explore_off, title: 'Noch keine Empfehlungen', message: 'Für dieses Kapitel sind noch keine Einträge verfügbar.')
+        else if (isCuratedHome)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('TOP-4 EMPFEHLUNGEN', style: Theme.of(context).textTheme.labelLarge?.copyWith(letterSpacing: 1.2)),
+              const SizedBox(height: 10),
+              for (final entry in recommendations.take(4))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AtlasCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      key: ValueKey('atlas-recommendation-${entry.kind}-${entry.id}'),
+                      leading: Icon(_resultIcon(entry.kind), color: AtlasColors.accent),
+                      title: Text(entry.title),
+                      subtitle: Text(_resultLabel(entry.kind)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openResult(state, entry),
+                    ),
+                  ),
+                ),
+              if (results.length > 4)
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => _showAllRecommendations = true),
+                    child: Text('Alle anzeigen (${results.length})'),
+                  ),
+                ),
+            ],
+          )
+        else if (visibleResults.isEmpty)
           const AtlasEmptyState(icon: Icons.search_off, title: 'Keine Orte gefunden', message: 'Versuche einen anderen Suchbegriff oder ändere das Kapitel.')
         else
-          ...results.map((entry) => Padding(
+          ...visibleResults.map((entry) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: AtlasCard(
               padding: EdgeInsets.zero,
@@ -162,6 +280,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       ],
     );
   }
+
+  bool _matchesCategory(AtlasSearchEntry entry, String category) =>
+      switch (category) {
+        'Orte' => entry.kind == 'pin',
+        'Codes' => entry.kind == 'code',
+        'Fahrzeuge' => entry.kind == 'vehicle',
+        'Ausrüstung' => entry.kind == 'gear',
+        _ => true,
+      };
 
   void _openResult(AtlasState state, AtlasSearchEntry entry) {
     switch (entry.kind) {
@@ -187,6 +314,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         widget.onNavigate(3, arsenalSection: 3, targetId: entry.id);
         break;
     }
+
   }
 
   void _openPin(AtlasState state, AtlasPin pin) {
@@ -196,6 +324,31 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     state.selectPin(pin);
     widget.onNavigate(1);
   }
+}
+
+List<AtlasSearchEntry> _curateRecommendations(
+  List<AtlasSearchEntry> entries,
+) {
+  final remaining = entries.toList();
+  final curated = <AtlasSearchEntry>[];
+  for (final kind in ['pin', 'contract', 'vehicle', 'code', 'gear', 'safehouse']) {
+    final index = remaining.indexWhere((entry) => entry.kind == kind);
+    if (index >= 0) curated.add(remaining.removeAt(index));
+    if (curated.length == 4) break;
+  }
+  curated.addAll(remaining.take(4 - curated.length));
+  return List.unmodifiable(curated);
+}
+
+int _searchRank(AtlasSearchEntry entry, String query) {
+  final normalized = query.trim().toLowerCase();
+  if (normalized.isEmpty) return 0;
+  final title = entry.title.toLowerCase();
+  if (title == normalized) return 0;
+  if (title.startsWith(normalized)) return 1;
+  if (title.contains(normalized)) return 2;
+  if (entry.searchableText.toLowerCase().contains(normalized)) return 3;
+  return 4;
 }
 
 void _chooseChapter(BuildContext context, AtlasState state) {
@@ -209,7 +362,7 @@ void _chooseChapter(BuildContext context, AtlasState state) {
           for (var index = 0; index < state.chapters.length; index++)
             ListTile(
               title: Text(state.chapters[index].title),
-              subtitle: Text('Kapitel ${index + 1}'),
+              subtitle: Text('Kap. ${index + 1}'),
               trailing: index + 1 == state.activeChapter ? const Icon(Icons.check, color: AtlasColors.accent) : null,
               onTap: () {
                 state.setActiveChapter(index + 1);
