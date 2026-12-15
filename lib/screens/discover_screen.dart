@@ -143,15 +143,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         else
           ...results.map((entry) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: AtlasCard(padding: EdgeInsets.zero, child: ListTile(
-              leading: Icon(_resultIcon(entry.kind), color: AtlasColors.accent),
-              title: Text(entry.title),
-              subtitle: Text(entry.item is AtlasPin
-                  ? '${(entry.item as AtlasPin).district} · ${(entry.item as AtlasPin).categoryLabel}'
-                  : _resultLabel(entry.kind)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _openResult(state, entry),
-            )),
+            child: AtlasCard(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                key: ValueKey('atlas-search-result-${entry.kind}-${entry.id}'),
+                leading: Icon(_resultIcon(entry.kind), color: AtlasColors.accent),
+                title: Text(entry.title),
+                subtitle: Text(entry.item is AtlasPin
+                    ? '${(entry.item as AtlasPin).district} · ${(entry.item as AtlasPin).categoryLabel}'
+                    : _resultLabel(entry.kind)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openResult(state, entry),
+              ),
+            ),
           )),
         const SizedBox(height: 20),
         Center(child: TextButton.icon(onPressed: () => _showLegal(context), icon: const Icon(Icons.info_outline), label: const Text('Rechtliches & Impressum'))),
