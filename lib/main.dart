@@ -67,7 +67,7 @@ class _AtlasShellState extends State<AtlasShell> {
               _arsenalTargetId = targetId;
             });
           }),
-          const AtlasMapScreen(),
+          AtlasMapScreen(isActive: _selectedIndex == 1),
           const ProgressScreen(),
           ArsenalScreen(
             section: _arsenalSection,

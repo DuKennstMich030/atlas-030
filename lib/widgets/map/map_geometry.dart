@@ -129,3 +129,19 @@ bool isAtlasMapHitWithinTouchTarget(
   final mapSpaceRadius = radius / safeScale;
   return hit.distanceSquared <= mapSpaceRadius * mapSpaceRadius;
 }
+
+List<int> suppressAtlasLabelCollisions(
+  List<Rect> rectangles, {
+  required List<int> priorityOrder,
+}) {
+  final accepted = <int>[];
+  for (final index in priorityOrder) {
+    if (index < 0 ||
+        index >= rectangles.length ||
+        accepted.any((other) => rectangles[other].overlaps(rectangles[index]))) {
+      continue;
+    }
+    accepted.add(index);
+  }
+  return List<int>.unmodifiable(accepted);
+}

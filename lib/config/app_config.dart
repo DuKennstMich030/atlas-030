@@ -12,8 +12,8 @@ class AppConfig {
   static const legalPrivacyPolicy = '[PLATZHALTER]';
   static const telemetryEnabled = false;
   static const backupVersion = 1;
-  static const mapWidthKm = 80.0;
-  static const mapHeightKm = 60.0;
+  static const mapWidthKm = 14.0;
+  static const mapHeightKm = 14.0;
 
   static const chaptersCatalogAsset = 'assets/data/chapters.json';
   static const pinsCatalogAsset = 'assets/data/pins.json';

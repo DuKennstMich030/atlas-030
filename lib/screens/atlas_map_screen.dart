@@ -7,20 +7,19 @@ import 'package:atlas_030/widgets/map/atlas_map_palette.dart';
 import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class AtlasMapScreen extends StatelessWidget {
-  const AtlasMapScreen({super.key});
+  const AtlasMapScreen({super.key, required this.isActive});
+
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
     final pins = state.searchResults;
-    final completedPinIds = state.completedPinIds;
-    final radarPins = pins
-        .where((pin) => !completedPinIds.contains(pin.id))
-        .take(3)
-        .toList(growable: false);
+    final radarPins = state.radarPins;
 
     return Scaffold(
       backgroundColor: AtlasMapPalette.ocean,
@@ -64,7 +63,14 @@ class AtlasMapScreen extends StatelessWidget {
                         activeSafehouse: state.activeSafehouse,
                         selectedPinId: state.selectedPin?.id,
                         radarPinIds: radarPins.map((pin) => pin.id).toSet(),
-                        onPinSelected: state.selectPin,
+                        isActive: isActive,
+                        onViewportCenterChanged: state.setViewportCenter,
+                        onPinSelected: (pin) {
+                          state.selectPin(pin);
+                          if (pin != null) {
+                            _showPinDetails(context, state, pin);
+                          }
+                        },
                         onSafehouseSelected: state.setActiveSafehouse,
                       ),
                       if (state.isLoading)
@@ -77,7 +83,7 @@ class AtlasMapScreen extends StatelessWidget {
                         _MapStateMessage(
                           message:
                               'Kartendaten konnten nicht geladen werden.',
-                          detail: state.error.toString(),
+                          detail: 'Versuche es später erneut.',
                         )
                       else if (pins.isEmpty)
                         const _MapStateMessage(
@@ -97,25 +103,6 @@ class AtlasMapScreen extends StatelessWidget {
                 ),
               ),
             ),
-            if (state.selectedPin case final pin?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                child: _SelectedPinCard(
-                  pin: pin,
-                  isCompleted: completedPinIds.contains(pin.id),
-                  isInRoute: state.routePinIds.contains(pin.id),
-                  routeIsFull: state.routePinIds.length >= 5,
-                  onClose: () => state.selectPin(null),
-                  onToggleCompleted: () => state.togglePinCompleted(pin.id),
-                  onToggleRoute: () {
-                    if (state.routePinIds.contains(pin.id)) {
-                      state.removeRoutePin(pin.id);
-                    } else {
-                      state.addRoutePin(pin.id);
-                    }
-                  },
-                ),
-              ),
             _RouteCockpit(state: state, radarPins: radarPins),
           ],
         ),
@@ -130,6 +117,8 @@ class _AtlasMapCanvas extends StatefulWidget {
     required this.activeSafehouse,
     required this.selectedPinId,
     required this.radarPinIds,
+    required this.isActive,
+    required this.onViewportCenterChanged,
     required this.onPinSelected,
     required this.onSafehouseSelected,
   });
@@ -138,6 +127,8 @@ class _AtlasMapCanvas extends StatefulWidget {
   final AtlasSafehouse? activeSafehouse;
   final String? selectedPinId;
   final Set<String> radarPinIds;
+  final bool isActive;
+  final void Function(double x, double y) onViewportCenterChanged;
   final ValueChanged<AtlasPin?> onPinSelected;
   final ValueChanged<String?> onSafehouseSelected;
 
@@ -177,40 +168,60 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
         );
         final landmasses = _geometryCache.resolveLandmasses(size);
         final highways = _geometryCache.resolveHighways(size);
+        final bathymetry = _geometryCache.resolveBathymetry(size);
+        final bridges = _geometryCache.resolveBridges(size);
+        final portStructures = _geometryCache.resolvePortStructures(size);
+        final buildings = _geometryCache.resolveBuildings(size);
 
         return RepaintBoundary(
-          child: InteractiveViewer(
-            transformationController: _transformationController,
-            minScale: 0.85,
-            maxScale: 6,
-            constrained: false,
-            clipBehavior: Clip.hardEdge,
-            onInteractionUpdate: (_) => _updateScale(),
-            child: SizedBox(
-              width: size.width,
-              height: size.height,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: AtlasVectorPainter(
-                      points: points,
-                      landmasses: landmasses,
-                      highways: highways,
-                      labels: labels,
-                      scale: _scale,
-                      selectedPinId: widget.selectedPinId,
+          child: TickerMode(
+            enabled: widget.isActive,
+            child: InteractiveViewer(
+              transformationController: _transformationController,
+              minScale: 0.85,
+              maxScale: 6,
+              constrained: false,
+              clipBehavior: Clip.hardEdge,
+              onInteractionUpdate: (_) =>
+                  _updateScale(size, widget.onViewportCenterChanged),
+              child: SizedBox(
+                width: size.width,
+                height: size.height,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(
+                      painter: AtlasVectorPainter(
+                        points: points,
+                        landmasses: landmasses,
+                        highways: highways,
+                        bathymetry: bathymetry,
+                        bridges: bridges,
+                        portStructures: portStructures,
+                        buildings: buildings,
+                        labels: labels,
+                        scale: _scale,
+                        selectedPinId: widget.selectedPinId,
+                      ),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (details) =>
-                          _selectNearest(details.localPosition, size, points),
-                      child: const SizedBox.expand(),
+                    if (widget.selectedPinId != null)
+                      RepaintBoundary(
+                        child: _SelectedPinPulse(
+                          points: points,
+                          selectedPinId: widget.selectedPinId!,
+                          scale: _scale,
+                        ),
+                      ),
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (details) =>
+                            _selectNearest(details.localPosition, size, points),
+                        child: const SizedBox.expand(),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -219,12 +230,24 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
     );
   }
 
-  void _updateScale() {
+  void _updateScale(
+    Size size,
+    void Function(double x, double y) onViewportCenterChanged,
+  ) {
     final nextScale = _transformationController.value.getMaxScaleOnAxis();
     final clampedScale = nextScale.clamp(0.85, 6).toDouble();
-    final thresholdChanged = (_scale < 1.25) != (clampedScale < 1.25);
-    if (!thresholdChanged && (nextScale - _scale).abs() < 0.015) return;
-    setState(() => _scale = clampedScale);
+    final thresholdChanged = (_scale < 1.85) != (clampedScale < 1.85);
+    if (thresholdChanged || (nextScale - _scale).abs() >= 0.015) {
+      setState(() => _scale = clampedScale);
+    }
+    final matrix = _transformationController.value.storage;
+    final x = ((size.width / 2 - matrix[12]) / clampedScale / size.width)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final y = ((size.height / 2 - matrix[13]) / clampedScale / size.height)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    onViewportCenterChanged(x, y);
   }
 
   void _selectNearest(
@@ -243,6 +266,126 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
     }
     widget.onPinSelected(null);
   }
+}
+
+class _SelectedPinPulse extends StatefulWidget {
+  const _SelectedPinPulse({
+    required this.points,
+    required this.selectedPinId,
+    required this.scale,
+  });
+
+  final List<AtlasMapPoint> points;
+  final String selectedPinId;
+  final double scale;
+
+  @override
+  State<_SelectedPinPulse> createState() => _SelectedPinPulseState();
+}
+
+class _SelectedPinPulseState extends State<_SelectedPinPulse>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => CustomPaint(
+          painter: _SelectedPinPulsePainter(
+            points: widget.points,
+            selectedPinId: widget.selectedPinId,
+            scale: widget.scale,
+            phase: _controller.value,
+          ),
+        ),
+      );
+}
+
+class _SelectedPinPulsePainter extends CustomPainter {
+  const _SelectedPinPulsePainter({
+    required this.points,
+    required this.selectedPinId,
+    required this.scale,
+    required this.phase,
+  });
+
+  final List<AtlasMapPoint> points;
+  final String selectedPinId;
+  final double scale;
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    AtlasMapPoint? point;
+    for (final item in points) {
+      if (item.id == selectedPinId) {
+        point = item;
+        break;
+      }
+    }
+    if (point == null) return;
+    final radius = 8 + phase * 14;
+    canvas.drawCircle(
+      Offset(point.x * size.width, point.y * size.height),
+      radius / scale,
+      Paint()
+        ..color = AtlasMapPalette.accent.withValues(alpha: 1 - phase)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 / scale,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SelectedPinPulsePainter oldDelegate) =>
+      points != oldDelegate.points ||
+      selectedPinId != oldDelegate.selectedPinId ||
+      scale != oldDelegate.scale ||
+      phase != oldDelegate.phase;
+}
+
+void _showPinDetails(BuildContext context, AtlasState state, AtlasPin pin) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AtlasMapPalette.background,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+        child: ListenableBuilder(
+          listenable: state,
+          builder: (context, _) => _SelectedPinCard(
+            pin: pin,
+            isCompleted: state.completedPinIds.contains(pin.id),
+            isInRoute: state.routePinIds.contains(pin.id),
+            routeIsFull: state.routePinIds.length >= 5,
+            onClose: () => Navigator.pop(context),
+            onToggleCompleted: () {
+              if (state.nextRoutePin?.id == pin.id) {
+                HapticFeedback.mediumImpact();
+              }
+              state.togglePinCompleted(pin.id);
+            },
+            onToggleRoute: () {
+              if (state.routePinIds.contains(pin.id)) {
+                state.removeRoutePin(pin.id);
+              } else {
+                state.addRoutePin(pin.id);
+              }
+            },
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _MapSearchField extends StatefulWidget {
@@ -423,83 +566,116 @@ class _SelectedPinCard extends StatelessWidget {
         margin: EdgeInsets.zero,
         color: AtlasMapPalette.surface,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.place, color: AtlasMapPalette.accent),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              Row(
+                children: [
+                  const Icon(Icons.place, color: AtlasMapPalette.accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
                       pin.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AtlasMapPalette.text,
                         fontWeight: FontWeight.w700,
+                        fontSize: 18,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${pin.categoryLabel} · ${pin.district} · KAPITEL ${pin.chapterMin}',
-                      style: const TextStyle(
-                        color: AtlasMapPalette.muted,
-                        fontSize: 11,
+                  ),
+                  IconButton(
+                    tooltip: 'Schließen',
+                    onPressed: onClose,
+                    icon: const Icon(Icons.close, size: 19),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _DetailBadge(label: pin.categoryLabel),
+                  _DetailBadge(label: pin.district),
+                  _DetailBadge(label: 'Kap. ${pin.chapterMin}'),
+                ],
+              ),
+              if (pin.tip.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  pin.tip,
+                  style: const TextStyle(
+                    color: AtlasMapPalette.text,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+              if (pin.missable)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'VERPASSBAR',
+                    style: TextStyle(
+                      color: AtlasMapPalette.coastLight,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: isInRoute || (!isCompleted && !routeIsFull)
+                          ? onToggleRoute
+                          : null,
+                      icon: Icon(isInRoute ? Icons.route : Icons.add_road),
+                      label: Text(isInRoute ? 'Aus Route entfernen' : 'Zur Route'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: isCompleted ? null : onToggleCompleted,
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: Text(
+                        isCompleted ? 'Erledigt' : 'Als erledigt markieren',
                       ),
                     ),
-                    if (pin.tip.isNotEmpty)
-                      Text(
-                        pin.tip,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AtlasMapPalette.text,
-                          fontSize: 12,
-                        ),
-                      ),
-                    if (pin.missable)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 3),
-                        child: Text(
-                          'VERPASSBAR',
-                          style: TextStyle(
-                            color: AtlasMapPalette.coastLight,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: isInRoute ? 'Aus Route entfernen' : 'Zur Route hinzufügen',
-                onPressed: isInRoute || !routeIsFull ? onToggleRoute : null,
-                icon: Icon(
-                  isInRoute ? Icons.route : Icons.add_road,
-                  color: AtlasMapPalette.accent,
-                ),
-              ),
-              IconButton(
-                tooltip: isCompleted ? 'Als offen markieren' : 'Als erledigt markieren',
-                onPressed: onToggleCompleted,
-                icon: Icon(
-                  isCompleted ? Icons.check_circle : Icons.check_circle_outline,
-                  color: isCompleted
-                      ? AtlasMapPalette.accent
-                      : AtlasMapPalette.muted,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Schließen',
-                onPressed: onClose,
-                icon: const Icon(Icons.close, size: 19),
+                  ),
+                ],
               ),
             ],
+          ),
+        ),
+      );
+}
+
+class _DetailBadge extends StatelessWidget {
+  const _DetailBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: AtlasMapPalette.ocean,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AtlasMapPalette.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AtlasMapPalette.accent,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       );
@@ -519,10 +695,10 @@ class _RouteCockpit extends StatelessWidget {
     final availableVehicles = state.vehicles
         .where((vehicle) => vehicle.chapterMin <= state.activeChapter)
         .toList(growable: false);
-    final distance = state.routeDistanceKm.toStringAsFixed(1).replaceAll('.', ',');
-    final eta = state.activeVehicle == null
+    final distance = formatAtlasDistance(state.routeDistanceKm);
+    final eta = state.nextRoutePin == null
         ? '—'
-        : '${state.routeEtaMinutes.ceil()} Min.';
+        : '~${state.routeEtaMinutes.ceil()} Min.';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -582,36 +758,45 @@ class _RouteCockpit extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(
-                Icons.alt_route,
-                size: 17,
-                color: AtlasMapPalette.accent,
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Strecke: $distance km',
-                      style: const TextStyle(
-                        color: AtlasMapPalette.text,
-                        fontWeight: FontWeight.w700,
-                      ),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.alt_route,
+                    size: 17,
+                    color: AtlasMapPalette.accent,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Distanz: $distance',
+                          style: const TextStyle(
+                            color: AtlasMapPalette.text,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Fahrzeit: $eta',
+                          style: const TextStyle(color: AtlasMapPalette.muted),
+                        ),
+                      ],
                     ),
-                    Text(
-                      'Fahrzeit: $eta',
-                      style: const TextStyle(color: AtlasMapPalette.muted),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: state.nextRoutePin == null
                     ? null
-                    : state.completeNextRoutePin,
+                    : () {
+                        HapticFeedback.mediumImpact();
+                        state.completeNextRoutePin();
+                      },
                 icon: const Icon(Icons.check, size: 17),
                 label: const Text('Nächsten abschließen'),
               ),
