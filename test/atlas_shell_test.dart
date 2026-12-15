@@ -44,8 +44,11 @@ void main() {
     await tester.ensureVisible(find.byType(TextField));
     await tester.enterText(find.byType(TextField), 'Hafenroller');
     await tester.pump();
-    await tester.ensureVisible(find.text('Hafenroller'));
-    await tester.tap(find.text('Hafenroller'));
+    final vehicleResult = find.byKey(
+      const ValueKey('atlas-search-result-vehicle-v01'),
+    );
+    await tester.ensureVisible(vehicleResult);
+    await tester.tap(vehicleResult);
     await tester.pumpAndSettle();
     expect(find.text('Fahrzeuge'), findsOneWidget);
     expect(find.text('Hafenroller'), findsOneWidget);
@@ -55,8 +58,11 @@ void main() {
     await tester.ensureVisible(find.byType(TextField));
     await tester.enterText(find.byType(TextField), 'Laternenpier');
     await tester.pump();
-    await tester.ensureVisible(find.text('Laternenpier'));
-    await tester.tap(find.text('Laternenpier'));
+    final pinResult = find.byKey(
+      const ValueKey('atlas-search-result-pin-p01'),
+    );
+    await tester.ensureVisible(pinResult);
+    await tester.tap(pinResult);
     await tester.pumpAndSettle();
     expect(state.selectedPin?.title, 'Laternenpier');
     expect(find.text('KARTE'), findsOneWidget);
