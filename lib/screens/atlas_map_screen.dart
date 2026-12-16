@@ -151,12 +151,22 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
   final AtlasGeometryCache _geometryCache = AtlasGeometryCache();
   final TransformationController _transformationController =
       TransformationController();
+  late final AnimationController _zoomController;
+  late Animation<Matrix4> _zoomAnimation;
   double _scale = 1;
   Size _mapSize = Size.zero;
 
   @override
   void initState() {
     super.initState();
+    _zoomController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    )
+      ..addListener(() => _transformationController.value = _zoomAnimation.value)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _commitViewportCenter();
+      });
     _transformationController.addListener(_updateTransform);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _commitViewportCenter();
@@ -413,16 +423,6 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
 
   late final ValueNotifier<AtlasWorldCoordinate> _worldCenter =
       ValueNotifier(projectAtlasWorldCoordinate(const Offset(.5, .5)));
-  late final AnimationController _zoomController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 360),
-  )
-    ..addListener(() => _transformationController.value = _zoomAnimation.value)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _commitViewportCenter();
-    });
-  late Animation<Matrix4> _zoomAnimation =
-      AlwaysStoppedAnimation(Matrix4.identity());
 }
 
 class _SelectedPinPulse extends StatefulWidget {

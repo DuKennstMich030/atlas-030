@@ -61,20 +61,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onPressed: widget.onBackDeck,
           icon: const Icon(Icons.arrow_back),
         ),
-        TextField(
-          controller: _companionController,
-          maxLength: 24,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Name der Begleitperson',
-            prefixIcon: Icon(Icons.people_outline),
-          ),
-          onSubmitted: state.setActiveCompanionName,
-          onTapOutside: (_) {
-            state.setActiveCompanionName(_companionController.text);
-            FocusScope.of(context).unfocus();
-          },
-        ),
         title: const Text('Profil & Weltstudio'),
       ),
       body: ListView(
@@ -89,6 +75,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
               prefixIcon: Icon(Icons.badge_outlined),
             ),
             onChanged: state.setPlayerName,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _companionController,
+            maxLength: 24,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Name der Begleitperson',
+              prefixIcon: Icon(Icons.people_outline),
+            ),
+            onSubmitted: state.setActiveCompanionName,
+            onTapOutside: (_) {
+              state.setActiveCompanionName(_companionController.text);
+              FocusScope.of(context).unfocus();
+            },
           ),
           const SizedBox(height: 12),
           const Text('DEIN EMBLEM', style: _sectionStyle),

@@ -67,6 +67,29 @@ void main() {
     },
   );
 
+  testWidgets('profile edits the companion shown in the launcher HUD',
+      (tester) async {
+    _useHandheldViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    await tester.pumpWidget(AtlasApp(state: state));
+    expect(find.textContaining('Küstenscout Lina'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Profil & Themen'));
+    await _settleRoute(tester);
+    final companion = find.widgetWithText(TextField, 'Name der Begleitperson');
+    expect(find.descendant(of: find.byType(ListView), matching: companion),
+        findsOneWidget);
+    await tester.enterText(companion, 'Lotsin Mira');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Zum Taktik-Deck'));
+    await _settleRoute(tester);
+    expect(find.textContaining('Lotsin Mira'), findsOneWidget);
+    await state.flushPendingSaves();
+  });
+
   testWidgets(
     'launcher search opens Taktik-Suche with matching results',
     (tester) async {
