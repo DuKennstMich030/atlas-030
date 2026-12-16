@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/atlas_provider.dart';
+import '../providers/streamer_mode_provider.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/creator/share_card_sheet.dart';
 import 'atlas_widgets.dart';
 
 class ProgressScreen extends StatelessWidget {
@@ -28,6 +30,14 @@ class ProgressScreen extends StatelessWidget {
                 ),
           title: const Text('Fortschritt'),
           actions: [
+            IconButton(
+              key: const ValueKey('progress-share-card'),
+              tooltip: ShareCardGeneratorSheet.entryLabelDe,
+              onPressed: state.isLoading || state.error != null
+                  ? null
+                  : () => ShareCardGeneratorSheet.show(context),
+              icon: const Icon(Icons.ios_share),
+            ),
             IconButton(
               tooltip: state.spoilerShieldEnabled
                   ? 'Spoiler-Schutz ausschalten'
@@ -144,6 +154,17 @@ class _OverviewTab extends StatelessWidget {
                       '${state.completedTrophyIds.length} Trophäen · '
                       '${state.collectibleCounts.values.fold<int>(0, (a, b) => a + b)} Sammelstücke',
                       style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      key: const ValueKey('progress-overview-share-card'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => ShareCardGeneratorSheet.show(context),
+                      icon: const Icon(Icons.ios_share, size: 17),
+                      label: const Text(ShareCardGeneratorSheet.entryLabelDe),
                     ),
                   ],
                 ),
@@ -556,7 +577,21 @@ class _BackupActions extends StatelessWidget {
   final AtlasState state;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    if (StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('DATENSICHERUNG', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          const Text(
+            'Export & Import: ${StreamerModeProvider.hiddenNoticeDe}',
+            key: ValueKey('progress-backup-hidden'),
+          ),
+        ],
+      );
+    }
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('DATENSICHERUNG', style: Theme.of(context).textTheme.labelLarge),
@@ -626,6 +661,7 @@ class _BackupActions extends StatelessWidget {
           ),
         ],
       );
+  }
 }
 
 void _message(BuildContext context, String message) =>

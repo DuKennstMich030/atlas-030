@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/companion/daily_hunt/daily_hunt_engine.dart';
 import '../../core/companion/daily_hunt/daily_hunt_models.dart';
+import '../../core/companion/daily_hunt/explorer_rank.dart';
 import '../../models/atlas_pin.dart';
 
 const _text = Color(0xFFF3F2EC);
@@ -23,8 +24,11 @@ class DailyHuntHudCard extends StatelessWidget {
     this.levelFraction = 0,
     this.xpToNextLevel = 0,
     this.accent = const Color(0xFF38BDF8),
+    this.panelColor = defaultPanelColor,
     this.onTaskTap,
   });
+
+  static const defaultPanelColor = Color(0xE60B1222);
 
   static const clockAnomalyNoticeDe =
       'Systemuhr-Abweichung erkannt – Tageswechsel pausiert';
@@ -36,6 +40,9 @@ class DailyHuntHudCard extends StatelessWidget {
   final double levelFraction;
   final int xpToNextLevel;
   final Color accent;
+
+  /// Card fill; the Streamer-Clean-HUD passes a near-opaque variant.
+  final Color panelColor;
   final ValueChanged<DailyHuntTask>? onTaskTap;
 
   @override
@@ -47,7 +54,7 @@ class DailyHuntHudCard extends StatelessWidget {
     return RepaintBoundary(
       child: Material(
         key: const ValueKey('daily-hunt-hud'),
-        color: const Color(0xE60B1222),
+        color: panelColor,
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -164,17 +171,6 @@ class DailyHuntHudCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// German thousands grouping, e.g. `12.500`.
-String formatAtlasXp(int value) {
-  final digits = value.abs().toString();
-  final buffer = StringBuffer(value < 0 ? '-' : '');
-  for (var index = 0; index < digits.length; index++) {
-    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write('.');
-    buffer.write(digits[index]);
-  }
-  return buffer.toString();
 }
 
 String _taskLabel(DailyHuntTask task) => switch (task.type) {

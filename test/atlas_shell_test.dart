@@ -82,8 +82,14 @@ void main() {
       await tester.drag(find.byType(PageView), const Offset(-350, 0));
       await _settleRoute(tester);
       expect(find.text('SEITE 2 / 2'), findsOneWidget);
-      expect(find.byType(LauncherAppIcon), findsNWidgets(4));
-      for (final label in ['Profil', 'Story-Shield', 'Bezirke', 'Über App']) {
+      expect(find.byType(LauncherAppIcon), findsNWidgets(5));
+      for (final label in [
+        'Profil',
+        'Story-Shield',
+        'Bezirke',
+        'Über App',
+        'Share-Card',
+      ]) {
         expect(find.text(label), findsOneWidget);
       }
     },

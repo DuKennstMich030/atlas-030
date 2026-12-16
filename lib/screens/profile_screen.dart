@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/atlas_provider.dart';
+import '../providers/streamer_mode_provider.dart';
 import '../services/atlas_world_settings.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/world_scene_backdrop.dart';
@@ -44,6 +45,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
+    final streaming =
+        StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false;
     if (_nameController.text != state.playerName) {
       _nameController.value = TextEditingValue(
         text: state.playerName,
@@ -66,16 +69,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
-          TextField(
-            controller: _nameController,
-            maxLength: 24,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Spielername',
-              prefixIcon: Icon(Icons.badge_outlined),
+          if (streaming)
+            const InputDecorator(
+              key: ValueKey('profile-name-masked'),
+              decoration: InputDecoration(
+                labelText: 'Spielername',
+                prefixIcon: Icon(Icons.badge_outlined),
+                helperText: 'Echter Name: ${StreamerModeProvider.hiddenNoticeDe}',
+              ),
+              child: Text(StreamerModeProvider.maskedPlayerName),
+            )
+          else
+            TextField(
+              controller: _nameController,
+              maxLength: 24,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Spielername',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
+              onChanged: state.setPlayerName,
             ),
-            onChanged: state.setPlayerName,
-          ),
           const SizedBox(height: 12),
           TextField(
             controller: _companionController,
@@ -171,7 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       child: Text(
-                        '${state.playerName} · ${state.worldTheme}',
+                        '${StreamerModeProvider.resolvePlayerName(state.playerName, masked: streaming)} · ${state.worldTheme}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -205,27 +219,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 20),
           const Text('DATENSICHERUNG', style: _sectionStyle),
           const SizedBox(height: 8),
-          const Text(
-            'Sichere Fortschritt und Einstellungen als JSON oder stelle eine vorhandene Sicherung wieder her.',
-            style: TextStyle(color: AtlasColors.muted),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _exportBackup(context, state),
-                icon: const Icon(Icons.copy),
-                label: const Text('JSON kopieren'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _importBackup(context, state),
-                icon: const Icon(Icons.paste),
-                label: const Text('JSON einfügen'),
-              ),
-            ],
-          ),
+          if (streaming)
+            const Text(
+              'JSON-Export & -Import: ${StreamerModeProvider.hiddenNoticeDe}',
+              key: ValueKey('profile-backup-hidden'),
+              style: TextStyle(color: AtlasColors.muted),
+            )
+          else ...[
+            const Text(
+              'Sichere Fortschritt und Einstellungen als JSON oder stelle eine vorhandene Sicherung wieder her.',
+              style: TextStyle(color: AtlasColors.muted),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _exportBackup(context, state),
+                  icon: const Icon(Icons.copy),
+                  label: const Text('JSON kopieren'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _importBackup(context, state),
+                  icon: const Icon(Icons.paste),
+                  label: const Text('JSON einfügen'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

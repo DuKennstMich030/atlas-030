@@ -70,6 +70,7 @@ class AppConfig {
   static const unlockedTrophiesPreferenceKey = 'atlas_unlocked_trophies_json';
   static const clockWatermarkPreferenceKey = 'atlas_clock_watermark_ms';
   static const streamerHudPreferenceKey = 'atlas_streamer_hud_enabled';
+  static const streamerCropGuidesPreferenceKey = 'atlas_streamer_crop_guides';
   static const completedRoutesPreferenceKey = 'atlas_completed_routes_count';
 
   static String packProgressKey(String packId) => 'atlas_pack_progress__$packId';

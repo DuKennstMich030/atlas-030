@@ -34,3 +34,14 @@ class ExplorerRank {
   int get xpToNextLevel => isMaxLevel ? 0 : xpPerLevel - xpIntoLevel;
   double get levelFraction => isMaxLevel ? 1 : xpIntoLevel / xpPerLevel;
 }
+
+/// German thousands grouping, e.g. `12.500`.
+String formatAtlasXp(int value) {
+  final digits = value.abs().toString();
+  final buffer = StringBuffer(value < 0 ? '-' : '');
+  for (var index = 0; index < digits.length; index++) {
+    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write('.');
+    buffer.write(digits[index]);
+  }
+  return buffer.toString();
+}
