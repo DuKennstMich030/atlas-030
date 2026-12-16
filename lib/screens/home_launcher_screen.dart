@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/atlas_pin.dart';
 import '../providers/atlas_provider.dart';
 import '../services/atlas_search_engine.dart';
 import '../theme/atlas_theme.dart';
@@ -514,7 +513,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
             ],
           ),
         ),
-      ),
+      );
 
   Future<void> _pauseBackdropForModal<T>(Future<T?> Function() show) async {
     setState(() => _modalOpen = true);
