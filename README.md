@@ -21,6 +21,12 @@ Die Kataloge liegen gebündelt unter `assets/data/`. Fortschritt und Auswahl
 werden lokal gespeichert; Sicherungen können über die Zwischenablage
 exportiert und importiert werden. Die Anwendung benötigt keinen Server.
 
+Der Vollbild-Launcher hat zwei wischbare Seiten. Unter **Profil & Weltstudio**
+lassen sich die Begleitperson und **Bewegte Szenen (Parallax)** einstellen.
+Die Küstenkarte enthält 90 Orte in sechs Bezirken und bündelt sie beim
+Herauszoomen. Neue Installationen zeigen alle Kapitel an. Unter
+**Story-Shield** lässt sich die Anzeige auf frühere Kapitel begrenzen.
+
 Die Workflows erstellen die Android- und Web-Plattformverzeichnisse selbst.
 Für ein dauerhaft signiertes Android-Release können die entsprechenden
 Repository-Secrets für den Keystore eingerichtet werden.

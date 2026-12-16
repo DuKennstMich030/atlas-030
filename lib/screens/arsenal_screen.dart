@@ -82,7 +82,7 @@ class ArsenalScreen extends StatelessWidget {
     return AtlasPage(
       key: ValueKey('arsenal-$section-${targetId ?? ''}'),
       eyebrow: 'ATLAS 030 / AUSRÜSTUNG',
-      title: 'Arsenal',
+      title: section == 2 ? 'Tresor-Codes' : 'Codex',
       subtitle: 'Fahrzeuge, Ausrüstung und weitere Hilfsmittel.',
       onBackDeck: onBackDeck,
       children: [

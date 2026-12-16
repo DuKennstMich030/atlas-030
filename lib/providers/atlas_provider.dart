@@ -67,8 +67,13 @@ class AtlasState extends ChangeNotifier {
   String? _categoryFilter;
   String? _districtFilter;
   String _query = '';
-  int _activeChapter = 1;
-  String _playerName = 'Wegfinder';
+  static const _defaultChapter = 5;
+  static const _defaultPlayerName = 'Montana';
+  static const _defaultCompanionName = 'Küstenscout Lina';
+  int _activeChapter = _defaultChapter;
+  String _playerName = _defaultPlayerName;
+  String _activeCompanionName = _defaultCompanionName;
+  bool _movingScenes = true;
   String _worldTheme = atlasWorldThemes.first;
   String _weatherEffect = atlasWeatherEffects.first;
   String _avatarEmblem = atlasAvatarEmblems.first;
@@ -97,6 +102,8 @@ class AtlasState extends ChangeNotifier {
   String get query => _query;
   int get activeChapter => _activeChapter;
   String get playerName => _playerName;
+  String get activeCompanionName => _activeCompanionName;
+  bool get movingScenes => _movingScenes;
   String get worldTheme => _worldTheme;
   String get weatherEffect => _weatherEffect;
   String get avatarEmblem => _avatarEmblem;
@@ -259,7 +266,7 @@ class AtlasState extends ChangeNotifier {
           .toSet();
 
       final requestedChapter =
-          preferences.getInt(AppConfig.activeChapterPreferenceKey) ?? 1;
+          preferences.getInt(AppConfig.activeChapterPreferenceKey) ?? _defaultChapter;
       _activeChapter = _clampChapter(requestedChapter);
       _activeVehicleId =
           preferences.getString(AppConfig.activeVehiclePreferenceKey);
@@ -268,6 +275,11 @@ class AtlasState extends ChangeNotifier {
       _playerName = _validPlayerName(
         preferences.getString(AppConfig.playerNamePreferenceKey),
       );
+      _activeCompanionName = _validPlayerName(
+        preferences.getString(AppConfig.activeCompanionNamePreferenceKey),
+        fallback: _defaultCompanionName,
+      );
+      _movingScenes = preferences.getBool(AppConfig.movingScenesPreferenceKey) ?? true;
       _worldTheme = _validChoice(
         preferences.getString(AppConfig.worldThemePreferenceKey),
         atlasWorldThemes,
@@ -294,13 +306,14 @@ class AtlasState extends ChangeNotifier {
       }
     } on FormatException {
       rethrow;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('ATLAS 030 preference load failed: ${error.runtimeType}');
       _completedPinIds = <String>{};
       _completedContractIds = <String>{};
       _routePinIds = const [];
       _activeVehicleId = null;
       _activeSafehouseId = null;
-      _activeChapter = 1;
+      _activeChapter = _defaultChapter;
     }
   }
 
@@ -338,6 +351,21 @@ class AtlasState extends ChangeNotifier {
   void setWorldTheme(String value) {
     if (!atlasWorldThemes.contains(value) || _worldTheme == value) return;
     _worldTheme = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setActiveCompanionName(String value) {
+    final next = _validPlayerName(value, fallback: _defaultCompanionName);
+    if (_activeCompanionName == next) return;
+    _activeCompanionName = next;
+    _persist();
+    notifyListeners();
+  }
+
+  void setMovingScenes(bool value) {
+    if (_movingScenes == value) return;
+    _movingScenes = value;
     _persist();
     notifyListeners();
   }
@@ -492,6 +520,8 @@ class AtlasState extends ChangeNotifier {
       'completedContractIds': (_completedContractIds.toList()..sort()),
       'routePinIds': _routePinIds,
       'playerName': _playerName,
+      'activeCompanionName': _activeCompanionName,
+      'movingScenes': _movingScenes,
       'worldTheme': _worldTheme,
       'weatherEffect': _weatherEffect,
       'avatarEmblem': _avatarEmblem,
@@ -516,6 +546,8 @@ class AtlasState extends ChangeNotifier {
     };
     const optionalKeys = {
       'playerName',
+      'activeCompanionName',
+      'movingScenes',
       'worldTheme',
       'weatherEffect',
       'avatarEmblem',
@@ -568,6 +600,15 @@ class AtlasState extends ChangeNotifier {
     final importedName = backup.containsKey('playerName')
         ? _validatedBackupName(backup['playerName'])
         : _playerName;
+    final importedCompanion = backup.containsKey('activeCompanionName')
+        ? _validatedBackupName(backup['activeCompanionName'], key: 'activeCompanionName')
+        : _activeCompanionName;
+    final importedMotion = backup.containsKey('movingScenes')
+        ? backup['movingScenes']
+        : _movingScenes;
+    if (importedMotion is! bool) {
+      throw const FormatException('Backup movingScenes must be a boolean.');
+    }
     final importedTheme = _validatedBackupChoice(
       backup,
       'worldTheme',
@@ -596,6 +637,8 @@ class AtlasState extends ChangeNotifier {
     _activeVehicleId = importedValidVehicle;
     _activeSafehouseId = importedValidSafehouse;
     _playerName = importedName;
+    _activeCompanionName = importedCompanion;
+    _movingScenes = importedMotion;
     _worldTheme = importedTheme;
     _weatherEffect = importedWeather;
     _avatarEmblem = importedAvatar;
@@ -693,16 +736,16 @@ class AtlasState extends ChangeNotifier {
     return cleaned == null || cleaned.isEmpty ? null : cleaned;
   }
 
-  static String _validPlayerName(String? value) {
+  static String _validPlayerName(String? value, {String fallback = _defaultPlayerName}) {
     final cleaned = value?.trim();
     return cleaned == null || cleaned.isEmpty
-        ? 'Wegfinder'
+        ? fallback
         : String.fromCharCodes(cleaned.runes.take(24));
   }
 
-  static String _validatedBackupName(Object? value) {
+  static String _validatedBackupName(Object? value, {String key = 'playerName'}) {
     if (value is! String || value.trim().isEmpty || value.runes.length > 24) {
-      throw const FormatException('Backup playerName is invalid.');
+      throw FormatException('Backup $key is invalid.');
     }
     return value.trim();
   }
@@ -759,6 +802,8 @@ class AtlasState extends ChangeNotifier {
     final completedContracts = _completedContractIds.toList()..sort();
     final route = List<String>.from(_routePinIds);
     final playerName = _playerName;
+    final companionName = _activeCompanionName;
+    final movingScenes = _movingScenes;
     final worldTheme = _worldTheme;
     final weatherEffect = _weatherEffect;
     final avatarEmblem = _avatarEmblem;
@@ -793,6 +838,8 @@ class AtlasState extends ChangeNotifier {
             AppConfig.playerNamePreferenceKey,
             playerName,
           );
+          await preferences.setString(AppConfig.activeCompanionNamePreferenceKey, companionName);
+          await preferences.setBool(AppConfig.movingScenesPreferenceKey, movingScenes);
           await preferences.setString(
             AppConfig.worldThemePreferenceKey,
             worldTheme,
@@ -820,7 +867,9 @@ class AtlasState extends ChangeNotifier {
             AppConfig.storageSchemaVersion,
           );
         })
-        .catchError((Object _) {});
+        .catchError((Object error) {
+          debugPrint('ATLAS 030 preference save failed: ${error.runtimeType}');
+        });
     unawaited(_saveQueue);
   }
 
