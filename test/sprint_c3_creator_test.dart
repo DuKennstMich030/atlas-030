@@ -1,12 +1,10 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/core/companion/daily_hunt/explorer_rank.dart';
 import 'package:atlas_030/core/companion/sharing/share_card_models.dart';
 import 'package:atlas_030/main.dart';
-import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/providers/streamer_mode_provider.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
@@ -608,13 +606,23 @@ void main() {
     await _settleRoute(tester);
     expect(find.byKey(const ValueKey('profile-name-masked')), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Spielername'), findsNothing);
-    expect(find.textContaining('Montana'), findsNothing);
-    expect(find.textContaining('ATLAS AGENT · '), findsOneWidget);
+    final realName = find.textContaining('Montana');
+    expect(realName, findsNothing);
+    // The profile list builds lazily; check each section once it is on screen.
+    final preview = find.textContaining('ATLAS AGENT · ');
+    await tester.scrollUntilVisible(
+      preview,
+      300,
+      scrollable: _verticalScrollable(),
+    );
+    expect(preview, findsOneWidget);
+    expect(realName, findsNothing);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('profile-backup-hidden')),
       300,
       scrollable: _verticalScrollable(),
     );
+    expect(realName, findsNothing);
     expect(find.text('JSON kopieren'), findsNothing);
     await tester.tap(find.byTooltip('Zum Taktik-Deck'));
     await _settleRoute(tester);
