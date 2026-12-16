@@ -54,6 +54,7 @@ void main() {
         find.byKey(const ValueKey('atlas-search-result-vehicle-v01')),
       );
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
       expect(find.text('TAKTIK-SUCHE'), findsNothing);
       expect(find.text('Hafenroller'), findsOneWidget);
       expect(find.text('Fahrzeuge'), findsOneWidget);
@@ -79,9 +80,9 @@ void main() {
         const ValueKey('atlas-search-result-pin-p01'),
       );
       expect(pinResult, findsOneWidget);
-      await tester.ensureVisible(pinResult);
       await tester.tap(pinResult);
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
       expect(find.text('TAKTIK-SUCHE'), findsNothing);
       expect(state.selectedPin?.title, 'Laternenpier');
       expect(find.text('KARTE'), findsOneWidget);
