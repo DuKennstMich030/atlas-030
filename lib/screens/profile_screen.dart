@@ -25,16 +25,19 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _nameController;
+  late final TextEditingController _companionController;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController();
+    _companionController = TextEditingController();
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _companionController.dispose();
     super.dispose();
   }
 
@@ -47,6 +50,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         selection: TextSelection.collapsed(offset: state.playerName.length),
       );
     }
+    if (_companionController.text != state.activeCompanionName) {
+      _companionController.text = state.activeCompanionName;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -54,6 +60,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           tooltip: 'Zum Taktik-Deck',
           onPressed: widget.onBackDeck,
           icon: const Icon(Icons.arrow_back),
+        ),
+        TextField(
+          controller: _companionController,
+          maxLength: 24,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Name der Begleitperson',
+            prefixIcon: Icon(Icons.people_outline),
+          ),
+          onSubmitted: state.setActiveCompanionName,
+          onTapOutside: (_) {
+            state.setActiveCompanionName(_companionController.text);
+            FocusScope.of(context).unfocus();
+          },
         ),
         title: const Text('Profil & Weltstudio'),
       ),
@@ -117,6 +137,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Bewegte Szenen (Parallax)'),
+            value: state.movingScenes,
+            onChanged: state.setMovingScenes,
+          ),
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: SizedBox(
@@ -128,6 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     theme: state.worldTheme,
                     weather: state.weatherEffect,
                     isVisible: true,
+                    movingScenes: state.movingScenes,
                   ),
                   Center(
                     child: Container(

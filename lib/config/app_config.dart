@@ -27,6 +27,8 @@ class AppConfig {
   static const completedContractIdsPreferenceKey =
       'atlas.completed_contract_ids';
   static const activeChapterPreferenceKey = 'atlas.active_chapter';
+  static const activeCompanionNamePreferenceKey = 'atlas.active_companion_name';
+  static const movingScenesPreferenceKey = 'atlas.moving_scenes';
   static const activeVehiclePreferenceKey = 'atlas.active_vehicle_id';
   static const activeSafehousePreferenceKey = 'atlas.active_safehouse_id';
   static const routePinIdsPreferenceKey = 'atlas.route_pin_ids';

@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' show Rect, Size;
 
 import 'package:atlas_030/config/app_config.dart';
-import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/arsenal_screen.dart';
 import 'package:atlas_030/screens/discover_screen.dart';
@@ -93,8 +91,10 @@ void main() {
       points,
       zoomBucket: atlasMapZoomBucket(1.2),
     );
-    expect(atlasMapZoomBucket(1.59), 0);
-    expect(atlasMapZoomBucket(1.6), 1);
+    expect(atlasMapZoomBucket(1.349), 0);
+    expect(atlasMapZoomBucket(1.35), 1);
+    expect(atlasMapZoomBucket(1.799), 1);
+    expect(atlasMapZoomBucket(1.80), 2);
     expect(clusters.single.count, 2);
 
     final coordinate = projectAtlasWorldCoordinate(
@@ -141,6 +141,11 @@ void main() {
 
     final overview = cache.resolveLabels(points, const Size(400, 300), scale: 1);
     expect(overview.where((label) => label.kind == AtlasMapLabelKind.place), isEmpty);
+    expect(overview.where((label) => label.kind == AtlasMapLabelKind.district)
+        .map((label) => label.text), unorderedEquals([
+      'NORDHAFEN', 'ALTSTADT-KAI', 'KORALLENBUCHT', 'INDUSTRIE-PIER',
+      'LAGUNEN-INSEL', 'SÜDKAP',
+    ]));
 
     final zoomed = cache.resolveLabels(points, const Size(400, 300), scale: 2);
     expect(zoomed.any((label) => label.pointId == 'p01'), isTrue);
@@ -152,7 +157,18 @@ void main() {
     final catalog = await AtlasRepository().loadCatalog();
 
     expect(catalog.chapters, hasLength(5));
-    expect(catalog.pins, hasLength(24));
+    expect(catalog.pins.length, greaterThanOrEqualTo(86));
+    expect(catalog.pins.every((pin) => pin.reward.isNotEmpty), isTrue);
+    final districts = catalog.pins.map((pin) => pin.district).toSet();
+    expect(districts, {
+      'Nordhafen', 'Altstadt-Kai', 'Korallenbucht',
+      'Industrie-Pier', 'Lagunen-Insel', 'Südkap',
+    });
+    for (final district in districts) {
+      final pins = catalog.pins.where((pin) => pin.district == district);
+      expect(pins.length, greaterThanOrEqualTo(12));
+      expect(pins.map((pin) => pin.chapterMin).toSet(), {1, 2, 3, 4, 5});
+    }
     expect(catalog.codes, hasLength(10));
     expect(catalog.vehicles, hasLength(12));
     expect(catalog.gear, hasLength(10));
@@ -261,7 +277,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final first = AtlasState(repository: _fixtureRepository());
     await first.load();
+    expect(first.activeChapter, 5);
+    expect(first.searchResults, hasLength(7));
+    expect(first.playerName, 'Montana');
+    expect(first.activeCompanionName, 'Küstenscout Lina');
+    expect(first.movingScenes, isTrue);
+    first.setActiveChapter(2);
     first.setPlayerName('Küstenläufer');
+    first.setActiveCompanionName('Mara vom Norddamm');
+    first.setMovingScenes(false);
     first.setWorldTheme(atlasWorldThemes[1]);
     first.setWeatherEffect(atlasWeatherEffects[2]);
     first.setAvatarEmblem(atlasAvatarEmblems[3]);
@@ -270,7 +294,10 @@ void main() {
 
     final restored = AtlasState(repository: _fixtureRepository());
     await restored.load();
+    expect(restored.activeChapter, 2);
     expect(restored.playerName, 'Küstenläufer');
+    expect(restored.activeCompanionName, 'Mara vom Norddamm');
+    expect(restored.movingScenes, isFalse);
     expect(restored.worldTheme, atlasWorldThemes[1]);
     expect(restored.weatherEffect, atlasWeatherEffects[2]);
     expect(restored.avatarEmblem, atlasAvatarEmblems[3]);
@@ -351,6 +378,7 @@ void main() {
   test('radar selects nearest target without a safehouse or manual route',
       () async {
     SharedPreferences.setMockInitialValues({
+      AppConfig.activeChapterPreferenceKey: 1,
       AppConfig.completedPinIdsPreferenceKey: ['p04', 'p05', 'p06'],
     });
     final state = AtlasState(repository: _fixtureRepository());
@@ -393,6 +421,8 @@ void main() {
     first.setActiveVehicle('v01');
     first.setActiveSafehouse('s01');
     first.setPlayerName('Hafenkartograf');
+    first.setActiveCompanionName('Küstenlotsin Mara');
+    first.setMovingScenes(false);
     first.setWorldTheme(atlasWorldThemes[2]);
     first.setWeatherEffect(atlasWeatherEffects[1]);
     first.setAvatarEmblem(atlasAvatarEmblems[2]);
@@ -413,6 +443,8 @@ void main() {
     expect(restored.completedContractIds, contains('ct01'));
     expect(restored.routePinIds, ['p02']);
     expect(restored.playerName, 'Hafenkartograf');
+    expect(restored.activeCompanionName, 'Küstenlotsin Mara');
+    expect(restored.movingScenes, isFalse);
     expect(restored.worldTheme, atlasWorldThemes[2]);
     expect(restored.weatherEffect, atlasWeatherEffects[1]);
     expect(restored.avatarEmblem, atlasAvatarEmblems[2]);
@@ -512,6 +544,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final state = AtlasState(repository: _fixtureRepository());
     await state.load();
+    state.setActiveChapter(1);
     addTearDown(state.dispose);
 
     await tester.pumpWidget(
@@ -557,6 +590,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final state = AtlasState(repository: _fixtureRepository());
     await state.load();
+    state.setActiveChapter(1);
     addTearDown(state.dispose);
 
     await tester.pumpWidget(

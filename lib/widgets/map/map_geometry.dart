@@ -122,7 +122,7 @@ class AtlasMapHit {
   final double distanceSquared;
 }
 
-int atlasMapZoomBucket(double scale) => scale < 1.6 ? 0 : scale < 3 ? 1 : 2;
+int atlasMapZoomBucket(double scale) => scale < 1.35 ? 0 : scale < 1.80 ? 1 : 2;
 
 AtlasWorldCoordinate projectAtlasWorldCoordinate(Offset normalized) =>
     AtlasWorldCoordinate(
@@ -137,12 +137,14 @@ AtlasWorldCoordinate projectAtlasWorldCoordinate(Offset normalized) =>
 List<AtlasMapCluster> clusterAtlasMapPoints(
   List<AtlasMapPoint> points, {
   required int zoomBucket,
+  String? selectedPinId,
 }) {
-  if (zoomBucket != 0) return const [];
+  if (zoomBucket == 2) return const [];
+  final cell = zoomBucket == 0 ? .24 : .095;
   final bins = <(int, int), List<AtlasMapPoint>>{};
   for (final point in points) {
-    if (point.kind != AtlasMapPointKind.pin) continue;
-    final key = ((point.x / .075).floor(), (point.y / .075).floor());
+    if (point.kind != AtlasMapPointKind.pin || point.id == selectedPinId) continue;
+    final key = ((point.x / cell).floor(), (point.y / cell).floor());
     (bins[key] ??= []).add(point);
   }
   final clusters = <AtlasMapCluster>[];
@@ -184,6 +186,7 @@ List<AtlasMapCluster> clusterAtlasMapPoints(
 AtlasMapPoint projectAtlasPin(
   AtlasPin pin, {
   required bool isPrimary,
+  bool isRadar = false,
 }) =>
     AtlasMapPoint(
       id: pin.id,
@@ -194,6 +197,7 @@ AtlasMapPoint projectAtlasPin(
       y: pin.y.clamp(0.0, 1.0).toDouble(),
       kind: AtlasMapPointKind.pin,
       isPrimary: isPrimary,
+      isRadar: isRadar,
     );
 
 AtlasMapPoint projectAtlasSafehouse(AtlasSafehouse safehouse) =>

@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/atlas_provider.dart';
 import '../services/atlas_search_engine.dart';
 import '../theme/atlas_theme.dart';
-import '../widgets/tactical_deck_tile.dart';
+import '../widgets/launcher_app_icon.dart';
 import '../widgets/world_scene_backdrop.dart';
 
 class HomeLauncherScreen extends StatefulWidget {
@@ -15,7 +15,7 @@ class HomeLauncherScreen extends StatefulWidget {
   });
 
   final bool isVisible;
-  final void Function(int screen, {int? arsenalSection}) onOpen;
+  final void Function(int screen, {int? arsenalSection, String? targetId}) onOpen;
 
   @override
   State<HomeLauncherScreen> createState() => _HomeLauncherScreenState();
@@ -23,33 +23,58 @@ class HomeLauncherScreen extends StatefulWidget {
 
 class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
   var _page = 0;
-  var _modalOpen = false;
+  final _pages = PageController();
+  final _tilt = ValueNotifier(Offset.zero);
+  Offset? _dragStart;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _tilt.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
     final progress = state.explorerProgress;
-    final nextPin = state.nextRoutePin;
     return Scaffold(
       backgroundColor: AtlasColors.background,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          WorldSceneBackdrop(
-            theme: state.worldTheme,
-            weather: state.weatherEffect,
-            isVisible: widget.isVisible && !_modalOpen,
+          TickerMode(
+            enabled: widget.isVisible && state.movingScenes,
+            child: WorldSceneBackdrop(
+              theme: state.worldTheme,
+              weather: state.weatherEffect,
+              isVisible: widget.isVisible,
+              movingScenes: state.movingScenes,
+              pages: _pages,
+              tilt: _tilt,
+            ),
           ),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-              child: Column(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+              const dockHeight = 176.0;
+              final openHeight = (constraints.maxHeight * .57 - 82)
+                  .clamp(12.0, double.infinity).toDouble();
+              final dockGap = (constraints.maxHeight * .43 - 323)
+                  .clamp(12.0, double.infinity).toDouble();
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(10),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
                 children: [
                   Row(
                     children: [
                       Container(
-                        width: 52,
-                        height: 52,
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
@@ -59,18 +84,12 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                               Colors.white.withValues(alpha: .75),
                             ],
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _themeAccent(state.worldTheme)
-                                  .withValues(alpha: .35),
-                              blurRadius: 16,
-                            ),
-                          ],
                         ),
-                        child: Icon(
-                          _avatarIcon(state.avatarEmblem),
-                          color: const Color(0xFF08111D),
-                          size: 26,
+                        padding: const EdgeInsets.all(2),
+                        child: CircleAvatar(
+                          backgroundColor: const Color(0xFF08111D),
+                          foregroundColor: Colors.white,
+                          child: Icon(_avatarIcon(state.avatarEmblem), size: 23),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -89,8 +108,8 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                               ),
                             ),
                             Text(
-                              '${nextPin?.district ?? 'Küstenarchipel'} · ${nextPin == null ? 'Alle offenen Ziele erledigt' : nextPin.title}',
-                              maxLines: 1,
+                              '${state.activeCompanionName}\n${state.activeSafehouse?.district ?? 'Kein Unterschlupf gewählt'}',
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: AtlasColors.muted,
@@ -105,38 +124,50 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _StatusPill(chapter: state.activeChapter),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _QuickButton(
-                          icon: Icons.palette_outlined,
-                          label: 'Profil & Themen',
-                          onTap: () => widget.onOpen(6),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _QuickButton(
-                          icon: Icons.timer_outlined,
-                          label: 'Sitzung',
-                          onTap: () => widget.onOpen(5),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _QuickButton(
-                          icon: Icons.tune,
-                          label: 'Einstellungen',
-                          onTap: () => _showSettings(context),
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          _StatusPill(chapter: state.activeChapter),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              _QuickButton(
+                                icon: Icons.palette_outlined,
+                                label: 'Profil & Themen',
+                                onTap: () => widget.onOpen(6),
+                              ),
+                              _QuickButton(
+                                icon: Icons.timer_outlined,
+                                label: 'Sitzung',
+                                onTap: () => widget.onOpen(5),
+                              ),
+                              _QuickButton(
+                                icon: Icons.tune,
+                                label: 'Einstellungen',
+                                onTap: () => _showSettings(context),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (event) => _dragStart = event.localPosition,
+                    onPointerMove: (event) {
+                      final start = _dragStart;
+                      if (start == null || !state.movingScenes) return;
+                      final delta = (event.localPosition - start) / 12;
+                      _tilt.value = Offset(
+                        delta.dx.clamp(-12.0, 12.0).toDouble(),
+                        delta.dy.clamp(-8.0, 8.0).toDouble(),
+                      );
+                    },
+                    onPointerUp: (_) => _resetTilt(),
+                    onPointerCancel: (_) => _resetTilt(),
+                    child: SizedBox(height: openHeight, width: double.infinity),
+                  ),
                   Material(
                     color: const Color(0xE60B1222),
                     borderRadius: BorderRadius.circular(18),
@@ -179,7 +210,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 15),
+                  SizedBox(height: dockGap),
                   Row(
                     children: [
                       const Expanded(
@@ -193,41 +224,52 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                           ),
                         ),
                       ),
-                      Text(
-                        'SEITE ${_page + 1} / 2',
-                        style: TextStyle(
-                          color: _themeAccent(state.worldTheme),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
+                      Container(
+                        key: const ValueKey('launcher-page-badge'),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xD9070D1A),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white.withValues(alpha: .16)),
+                        ),
+                        child: Text(
+                          'SEITE ${_page + 1} / 2',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.4,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 9),
-                  Expanded(
+                  SizedBox(
+                    height: dockHeight,
                     child: PageView(
+                      controller: _pages,
                       onPageChanged: (page) => setState(() => _page = page),
                       children: [
                         _TilePage(
                           tiles: [
-                            _TileData('Karte', 'Küstenarchipel', Icons.map_outlined, 1, _themeAccent(state.worldTheme)),
-                            _TileData('Codex', 'Arsenal & Katalog', Icons.menu_book_outlined, 3, const Color(0xFFFFB74D)),
-                            _TileData('Fortschritt', 'Fortschritt in %', Icons.insights_outlined, 2, const Color(0xFF69F0AE)),
-                            _TileData('Tresor-Codes', 'Zugangscodes', Icons.key_outlined, 3, const Color(0xFFFF8A65), section: 2),
-                            _TileData('Führer', 'Tipps & Orientierung', Icons.explore_outlined, -1, const Color(0xFF80D8FF)),
-                            _TileData('Sitzung', 'Spielzeit im Blick', Icons.timer_outlined, 5, const Color(0xFFEA80FC), isNew: true),
-                            _TileData('Themen', 'Profil & Weltstudio', Icons.palette_outlined, 6, const Color(0xFFFFD54F)),
-                            _TileData('Einstellungen', 'App & Datenschutz', Icons.settings_outlined, -2, const Color(0xFF90A4AE)),
+                            _TileData('Karte', LauncherGlyph.map, 1, _themeAccent(state.worldTheme)),
+                            const _TileData('Codex', LauncherGlyph.book, 3, Color(0xFFFFB74D)),
+                            const _TileData('Fortschritt', LauncherGlyph.progress, 2, Color(0xFF69F0AE)),
+                            const _TileData('Tresor-Codes', LauncherGlyph.key, 3, Color(0xFFFF8A65), section: 2),
+                            const _TileData('Führer', LauncherGlyph.compass, -1, Color(0xFF80D8FF)),
+                            const _TileData('Sitzung', LauncherGlyph.clock, 5, Color(0xFFEA80FC), isNew: true),
+                            const _TileData('Themen', LauncherGlyph.palette, 6, Color(0xFFFFD54F)),
+                            const _TileData('Impressum', LauncherGlyph.document, -5, Color(0xFF90A4AE)),
                           ],
                           onTap: (tile) => _activateTile(context, state, tile),
                         ),
                         _TilePage(
                           tiles: [
-                            _TileData('Profil & Backup', 'Name, Abzeichen, Daten', Icons.badge_outlined, 6, const Color(0xFFFFD54F)),
-                            _TileData('Story-Shield', 'Kapitel sicher wählen', Icons.shield_outlined, -3, const Color(0xFF80CBC4)),
-                            _TileData('Bezirke', 'Sechs Küstenregionen', Icons.grid_view, -4, const Color(0xFF80D8FF)),
-                            _TileData('Über ATLAS 030', 'Projekt & Hinweise', Icons.info_outline, -5, const Color(0xFFFFAB91)),
+                            const _TileData('Profil', LauncherGlyph.profile, 6, Color(0xFFFFD54F)),
+                            const _TileData('Story-Shield', LauncherGlyph.shield, -3, Color(0xFF80CBC4)),
+                            const _TileData('Bezirke', LauncherGlyph.districts, -4, Color(0xFF80D8FF)),
+                            const _TileData('Über App', LauncherGlyph.info, -6, Color(0xFFFFAB91)),
                           ],
                           onTap: (tile) => _activateTile(context, state, tile),
                         ),
@@ -263,12 +305,21 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     ),
                   ),
                 ],
-              ),
+                    ),
+                  ),
+                ),
+              );
+              },
             ),
           ),
         ],
       ),
     );
+  }
+
+  void _resetTilt() {
+    _dragStart = null;
+    _tilt.value = Offset.zero;
   }
 
   void _activateTile(
@@ -280,9 +331,6 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
       case -1:
         _showGuide(context, state);
         break;
-      case -2:
-        _showSettings(context);
-        break;
       case -3:
         _showStoryShield(context, state);
         break;
@@ -290,17 +338,20 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         _showDistricts(context, state);
         break;
       case -5:
+        _showAbout(context, imprint: true);
+        break;
+      case -6:
         _showAbout(context);
         break;
       default:
+        if (tile.route == 1) state.setQuery('');
         widget.onOpen(tile.route, arsenalSection: tile.section);
     }
   }
 
   Future<void> _showSearch(BuildContext context, AtlasState state) async {
     state.setQuery('');
-    final selectedEntry = await _pauseBackdropForModal<AtlasSearchEntry>(
-      () => showModalBottomSheet<AtlasSearchEntry>(
+    final selectedEntry = await showModalBottomSheet<AtlasSearchEntry>(
         context: context,
         isScrollControlled: true,
         backgroundColor: AtlasColors.background,
@@ -308,7 +359,6 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
           onOpenEntry: (entry) => Navigator.pop(sheetContext, entry),
           onUnlock: () => state.setActiveChapter(5),
         ),
-      ),
     );
     if (mounted && selectedEntry != null) {
       _openSearchEntry(state, selectedEntry);
@@ -328,26 +378,25 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         widget.onOpen(2);
         break;
       case 'vehicle':
-        widget.onOpen(3, arsenalSection: 0);
+        widget.onOpen(3, arsenalSection: 0, targetId: entry.id);
         break;
       case 'gear':
-        widget.onOpen(3, arsenalSection: 1);
+        widget.onOpen(3, arsenalSection: 1, targetId: entry.id);
         break;
       case 'code':
-        widget.onOpen(3, arsenalSection: 2);
+        widget.onOpen(3, arsenalSection: 2, targetId: entry.id);
         break;
       case 'safehouse':
-        widget.onOpen(3, arsenalSection: 3);
+        widget.onOpen(3, arsenalSection: 3, targetId: entry.id);
         break;
     }
   }
 
   Future<void> _showSettings(BuildContext context) =>
-      _pauseBackdropForModal<void>(
-        () => showModalBottomSheet<void>(
+      showModalBottomSheet<void>(
           context: context,
           backgroundColor: AtlasColors.background,
-          builder: (context) => SafeArea(
+          builder: (sheetContext) => SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Wrap(
@@ -363,7 +412,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     leading: const Icon(Icons.palette_outlined, color: AtlasColors.accent),
                     title: const Text('Weltstudio öffnen'),
                     onTap: () {
-                      Navigator.pop(context);
+                      Navigator.pop(sheetContext);
                       widget.onOpen(6);
                     },
                   ),
@@ -371,20 +420,18 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     leading: const Icon(Icons.info_outline, color: AtlasColors.accent),
                     title: const Text('Rechtliches & Impressum'),
                     onTap: () {
-                      Navigator.pop(context);
-                      _showAbout(context);
+                      Navigator.pop(sheetContext);
+                      _showAbout(context, imprint: true);
                     },
                   ),
                 ],
               ),
             ),
           ),
-        ),
       );
 
   Future<void> _showStoryShield(BuildContext context, AtlasState state) =>
-      _pauseBackdropForModal<void>(
-        () => showModalBottomSheet<void>(
+      showModalBottomSheet<void>(
           context: context,
           backgroundColor: AtlasColors.background,
           builder: (context) => SafeArea(
@@ -397,7 +444,9 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                 const Text('Wähle, bis zu welchem Kapitel Inhalte angezeigt werden.'),
                 for (final chapter in state.chapters)
                   ListTile(
-                    title: Text('Kap. ${chapter.id} · ${chapter.title}'),
+                    title: Text(chapter.id == 5
+                        ? 'Alle Kapitel · Vollständige Karte'
+                        : 'Kap. ${chapter.id} · ${chapter.title}'),
                     trailing: chapter.id == state.activeChapter
                         ? const Icon(Icons.check_circle, color: AtlasColors.accent)
                         : null,
@@ -416,12 +465,10 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
               ],
             ),
           ),
-        ),
       );
 
   Future<void> _showDistricts(BuildContext context, AtlasState state) =>
-      _pauseBackdropForModal<void>(
-        () => showModalBottomSheet<void>(
+      showModalBottomSheet<void>(
           context: context,
           backgroundColor: AtlasColors.background,
           builder: (context) {
@@ -443,7 +490,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                         '${groups[district]!.where((pin) => pin.chapterMin <= state.activeChapter && state.completedPinIds.contains(pin.id)).length} / ${groups[district]!.length} Orte gefunden',
                       ),
                       trailing: Text(
-                        '${groups[district]!.where((pin) => pin.chapterMin <= state.activeChapter).length} offen',
+                        '${groups[district]!.where((pin) => pin.chapterMin <= state.activeChapter && !state.completedPinIds.contains(pin.id)).length} offen',
                         style: const TextStyle(color: AtlasColors.muted),
                       ),
                     ),
@@ -451,13 +498,11 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
               ),
             );
           },
-        ),
       );
 
   Future<void> _showGuide(BuildContext context, AtlasState state) {
     final guidePin = state.nextRoutePin;
-    return _pauseBackdropForModal<void>(
-      () => showModalBottomSheet<void>(
+    return showModalBottomSheet<void>(
         context: context,
         backgroundColor: AtlasColors.background,
         builder: (context) => SafeArea(
@@ -480,6 +525,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                 TextButton.icon(
                   onPressed: () {
                     Navigator.pop(context);
+                    state.setQuery('');
                     widget.onOpen(1);
                   },
                   icon: const Icon(Icons.map_outlined),
@@ -489,16 +535,14 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 
-  Future<void> _showAbout(BuildContext context) =>
-      _pauseBackdropForModal<void>(
-        () => showDialog<void>(
+  Future<void> _showAbout(BuildContext context, {bool imprint = false}) =>
+      showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Über ATLAS 030'),
+            title: Text(imprint ? 'Impressum' : 'Über ATLAS 030'),
             content: const SingleChildScrollView(
               child: Text(
                 'ATLAS 030 von DuKennstMich030 ist ein unabhängiges, lokal gespeichertes Begleitprojekt mit einer eigens gestalteten Küstenwelt. Es ist nicht mit einem Spielehersteller verbunden.\n\n'
@@ -512,17 +556,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
               ),
             ],
           ),
-        ),
       );
-
-  Future<T?> _pauseBackdropForModal<T>(Future<T?> Function() show) async {
-    setState(() => _modalOpen = true);
-    try {
-      return await show();
-    } finally {
-      if (mounted) setState(() => _modalOpen = false);
-    }
-  }
 }
 
 class _TilePage extends StatelessWidget {
@@ -532,32 +566,24 @@ class _TilePage extends StatelessWidget {
   final ValueChanged<_TileData> onTap;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final tileWidth = (constraints.maxWidth - 10) / 2;
-          final tileHeight = (constraints.maxHeight - 30) / 4;
-          return GridView.builder(
-            padding: const EdgeInsets.only(bottom: 2),
+  Widget build(BuildContext context) => GridView.builder(
+            padding: EdgeInsets.zero,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: tiles.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: tileWidth / tileHeight,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: 6,
+              mainAxisExtent: 84,
             ),
             itemBuilder: (context, index) {
               final tile = tiles[index];
-              return TacticalDeckTile(
-                title: tile.title,
-                subtitle: tile.subtitle,
-                icon: tile.icon,
+              return LauncherAppIcon(
+                label: tile.title,
+                glyph: tile.glyph,
                 accent: tile.accent,
                 isNew: tile.isNew,
                 onTap: () => onTap(tile),
               );
-            },
-          );
         },
       );
 }
@@ -565,8 +591,7 @@ class _TilePage extends StatelessWidget {
 class _TileData {
   const _TileData(
     this.title,
-    this.subtitle,
-    this.icon,
+    this.glyph,
     this.route,
     this.accent, {
     this.section,
@@ -574,8 +599,7 @@ class _TileData {
   });
 
   final String title;
-  final String subtitle;
-  final IconData icon;
+  final LauncherGlyph glyph;
   final int route;
   final Color accent;
   final int? section;
@@ -597,7 +621,7 @@ class _StatusPill extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           child: Text(
-            'ATLAS 030\nKAP. $chapter–5',
+            'ATLAS 030 · KAP. $chapter / 5',
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AtlasColors.accent,
@@ -652,24 +676,11 @@ class _QuickButton extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: const Color(0xE60B1222),
         borderRadius: BorderRadius.circular(13),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(13),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 5),
-            child: Column(
-              children: [
-                Icon(icon, size: 17, color: AtlasColors.accent),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 9, color: AtlasColors.text),
-                ),
-              ],
-            ),
-          ),
+        child: IconButton(
+          tooltip: label,
+          onPressed: onTap,
+          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+          icon: Icon(icon, size: 18, color: AtlasColors.accent),
         ),
       );
 }

@@ -9,6 +9,7 @@ class AtlasPin {
     required this.chapterMin,
     required this.missable,
     required this.tip,
+    this.reward = '',
   });
 
   final String id;
@@ -20,6 +21,7 @@ class AtlasPin {
   final int chapterMin;
   final bool missable;
   final String tip;
+  final String reward;
 
   String get categoryLabel => atlasPinCategoryLabel(category);
 
@@ -33,6 +35,7 @@ class AtlasPin {
         chapterMin: _integer(json, 'chapterMin'),
         missable: _boolean(json, 'missable'),
         tip: _string(json, 'tip'),
+        reward: json.containsKey('reward') ? _string(json, 'reward') : '',
       );
 
   static String _string(Map<String, Object?> json, String key) {

@@ -1,4 +1,5 @@
 import 'package:atlas_030/models/atlas_pin.dart';
+import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,7 +47,7 @@ void main() {
 
     final outside = nearestAtlasMapPoint(
       const [point],
-      const       Offset(523, 500),
+      const Offset(523, 500),
       const Size(1000, 1000),
     )!;
     expect(isAtlasMapHitWithinTouchTarget(outside, scale: 2), isFalse);
@@ -74,28 +75,21 @@ void main() {
         id: 'three',
         label: 'Three',
         category: 'stash',
-        x: .82,
-        y: .72,
+        x: .16,
+        y: .30,
         kind: AtlasMapPointKind.pin,
       ),
     ];
 
-    expect(atlasMapZoomBucket(1.59), 0);
-    expect(atlasMapZoomBucket(1.6), 1);
-    final clusters = clusterAtlasMapPoints(
-      points,
-      zoomBucket: atlasMapZoomBucket(1),
-    );
-    expect(clusters, hasLength(1));
-    expect(clusters.single.count, 2);
-    expect(clusters.single.category, 'landmark');
-    expect(
-      clusterAtlasMapPoints(points, zoomBucket: atlasMapZoomBucket(1.6)),
-      isEmpty,
-    );
-    for (final cluster in clusters) {
-      cluster.labelPainter.dispose();
-    }
+    final cache = AtlasGeometryCache();
+    addTearDown(cache.dispose);
+    final overview = cache.resolveClusters(points, zoomBucket: 0);
+    final intermediate = cache.resolveClusters(points, zoomBucket: 1);
+    expect(overview.single.count, 3);
+    expect(intermediate.single.count, 2);
+    expect(cache.resolveClusters(points, zoomBucket: 2), isEmpty);
+    expect(cache.resolveClusters(points, zoomBucket: 0), same(overview));
+    expect(cache.resolveClusters(points, zoomBucket: 1), same(intermediate));
   });
 
   test('world coordinate projection is shared and reversible', () {
