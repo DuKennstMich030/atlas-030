@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/models/atlas_safehouse.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
+import 'atlas_cartography.dart';
 
 enum AtlasMapPointKind { pin, safehouse }
 enum AtlasMapLabelKind { place, district, water }
@@ -124,6 +127,43 @@ class AtlasMapHit {
 
 int atlasMapZoomBucket(double scale) => scale < 1.35 ? 0 : scale < 1.80 ? 1 : 2;
 
+const atlasLabelEdgeInset = 12.0;
+
+/// Screen-space HUD areas (ORTE badge, KOORD. pill, zoom controls) that
+/// zoomed pin labels must never cover.
+List<Rect> atlasMapHudExclusions(Size viewport) => [
+      const Rect.fromLTWH(0, 0, 116, 46),
+      Rect.fromLTWH(math.max(0.0, viewport.width - 184), 0, 184, 46),
+      Rect.fromLTWH(0, math.max(0.0, viewport.height - 70), 126, 70),
+    ];
+
+double clampAtlasLabelLeft(double left, double width, double viewportWidth) =>
+    left.clamp(
+      atlasLabelEdgeInset,
+      math.max(atlasLabelEdgeInset, viewportWidth - width - atlasLabelEdgeInset),
+    ).toDouble();
+
+const _clusterAvoidDistricts = ['ALTSTADT-KAI', 'KORALLENBUCHT'];
+const _clusterAvoidRadius = .075;
+
+/// Pushes an overview cluster anchor slightly away from the busy
+/// ALTSTADT-KAI and KORALLENBUCHT banners so they stay readable.
+Offset nudgeAtlasClusterAnchor(Offset anchor) {
+  var result = anchor;
+  for (final name in _clusterAvoidDistricts) {
+    final banner = atlasDistrictAnchors[name]!;
+    final delta = result - banner;
+    final distance = delta.distance;
+    if (distance >= _clusterAvoidRadius) continue;
+    final direction = distance < 1e-6 ? const Offset(0, 1) : delta / distance;
+    result = banner + direction * _clusterAvoidRadius;
+  }
+  return Offset(
+    result.dx.clamp(0.0, 1.0).toDouble(),
+    result.dy.clamp(0.0, 1.0).toDouble(),
+  );
+}
+
 AtlasWorldCoordinate projectAtlasWorldCoordinate(Offset normalized) =>
     AtlasWorldCoordinate(
       eastMeters: (normalized.dx.clamp(0.0, 1.0).toDouble() - .5) *
@@ -150,8 +190,12 @@ List<AtlasMapCluster> clusterAtlasMapPoints(
   final clusters = <AtlasMapCluster>[];
   for (final group in bins.values) {
     if (group.length < 2) continue;
-    final x = group.map((point) => point.x).reduce((a, b) => a + b) / group.length;
-    final y = group.map((point) => point.y).reduce((a, b) => a + b) / group.length;
+    final anchor = nudgeAtlasClusterAnchor(Offset(
+      group.map((point) => point.x).reduce((a, b) => a + b) / group.length,
+      group.map((point) => point.y).reduce((a, b) => a + b) / group.length,
+    ));
+    final x = anchor.dx;
+    final y = anchor.dy;
     final categories = <String, int>{};
     for (final point in group) {
       categories.update(point.category, (count) => count + 1, ifAbsent: () => 1);

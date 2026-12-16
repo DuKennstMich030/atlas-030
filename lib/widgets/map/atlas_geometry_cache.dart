@@ -22,7 +22,7 @@ class AtlasGeometryCache {
   String? _clusterSelection;
   List<AtlasMapGridLabel>? _gridLabels;
   List<AtlasMapLabel> _labels = const [];
-  (List<AtlasMapPoint>, Size, double)? _labelKey;
+  (List<AtlasMapPoint>, Size, double, Offset, Size?)? _labelKey;
 
   AtlasCartography resolveCartography(Size size) {
     if (!_cartography.containsKey(size) && _cartography.length >= 4) {
@@ -122,14 +122,20 @@ class AtlasGeometryCache {
     List<AtlasMapPoint> points,
     Size size, {
     required double scale,
+    Offset viewportOffset = Offset.zero,
+    Size? viewportSize,
   }) {
     if (size.width <= 4 || size.height <= 4) return const [];
-    final key = (points, size, scale);
+    final key = (points, size, scale, viewportOffset, viewportSize);
     if (_labelKey == key) return _labels;
     _labelKey = key;
-    final labels = <AtlasMapLabel>[];
+    final screen = size * scale;
+    final viewport = viewportSize;
+    final blocked = <Rect>[
+      if (viewport != null) ...atlasMapHudExclusions(viewport),
+    ];
 
-    void add(String id, String text, Offset anchor, AtlasMapLabelKind kind,
+    AtlasMapLabel? build(String id, String text, Offset anchor, AtlasMapLabelKind kind,
         {bool secondary = false}) {
       final style = switch (kind) {
         AtlasMapLabelKind.place => TextStyle(
@@ -150,18 +156,48 @@ class AtlasGeometryCache {
             letterSpacing: 1.1,
           ),
       };
-      final screen = size * scale;
       final padX = kind == AtlasMapLabelKind.water ? 2 : 6;
       final padY = kind == AtlasMapLabelKind.water ? 2 : 4;
       final painter = _layout(text, style, math.max(1.0, math.min(140.0, size.width * .42 - 12)));
       final width = painter.width + padX * 2;
       final height = painter.height + padY * 2;
       final place = kind == AtlasMapLabelKind.place;
-      final x = anchor.dx * screen.width + (place ? 11 : -width / 2);
-      final y = anchor.dy * screen.height - (place ? height + 4 : height / 2);
-      final left = x.clamp(2.0, math.max(2.0, screen.width - width - 2)).toDouble();
-      final top = y.clamp(2.0, math.max(2.0, screen.height - height - 2)).toDouble();
-      labels.add(AtlasMapLabel(
+      final pin = Offset(anchor.dx * screen.width, anchor.dy * screen.height);
+      double left;
+      double top;
+      if (place && viewport != null) {
+        // Zoomed pin labels are placed in viewport space: inside the screen
+        // edges and clear of HUD controls and district banners.
+        final onScreen = pin + viewportOffset;
+        if (!(Offset.zero & viewport).contains(onScreen)) return null;
+        Rect? chosen;
+        for (final candidate in [
+          Offset(onScreen.dx + 11, onScreen.dy - height - 4),
+          Offset(onScreen.dx + 11, onScreen.dy + 4),
+          Offset(onScreen.dx - width - 11, onScreen.dy - height - 4),
+          Offset(onScreen.dx - width - 11, onScreen.dy + 4),
+        ]) {
+          final rect = Rect.fromLTWH(
+            clampAtlasLabelLeft(candidate.dx, width, viewport.width),
+            candidate.dy.clamp(2.0, math.max(2.0, viewport.height - height - 2)).toDouble(),
+            width,
+            height,
+          );
+          if (!blocked.any(rect.overlaps)) {
+            chosen = rect;
+            break;
+          }
+        }
+        if (chosen == null) return null;
+        left = chosen.left - viewportOffset.dx;
+        top = chosen.top - viewportOffset.dy;
+      } else {
+        final x = pin.dx + (place ? 11 : -width / 2);
+        final y = pin.dy - (place ? height + 4 : height / 2);
+        left = x.clamp(2.0, math.max(2.0, screen.width - width - 2)).toDouble();
+        top = y.clamp(2.0, math.max(2.0, screen.height - height - 2)).toDouble();
+      }
+      return AtlasMapLabel(
         pointId: id,
         text: text,
         left: left / scale,
@@ -171,22 +207,37 @@ class AtlasGeometryCache {
         secondary: secondary,
         kind: kind,
         textPainter: painter,
+      );
+    }
+
+    final districts = [
+      for (final district in atlasDistrictAnchors.entries)
+        build('district:${district.key}', district.key, district.value, AtlasMapLabelKind.district)!,
+    ];
+    for (final district in districts) {
+      blocked.add(Rect.fromLTWH(
+        district.left * scale + viewportOffset.dx,
+        district.top * scale + viewportOffset.dy,
+        district.width,
+        district.height,
       ));
     }
 
-    void addPoint(AtlasMapPoint point) => add(
-          point.id, point.label, Offset(point.x, point.y), AtlasMapLabelKind.place,
-          secondary: !point.isPrimary,
-        );
+    final labels = <AtlasMapLabel>[];
+    void addPoint(AtlasMapPoint point) {
+      final label = build(
+        point.id, point.label, Offset(point.x, point.y), AtlasMapLabelKind.place,
+        secondary: !point.isPrimary,
+      );
+      if (label != null) labels.add(label);
+    }
 
     if (scale >= 1.80) {
       for (final point in points.where((point) => point.id == _selectedPinId)) {
         addPoint(point);
       }
     }
-    for (final district in atlasDistrictAnchors.entries) {
-      add('district:${district.key}', district.key, district.value, AtlasMapLabelKind.district);
-    }
+    labels.addAll(districts);
     if (scale >= 1.80) {
       for (final point in points.where((point) => point.isPrimary && point.id != _selectedPinId)) {
         addPoint(point);
@@ -195,8 +246,8 @@ class AtlasGeometryCache {
         addPoint(point);
       }
     }
-    add('water:north', 'NÖRDLICHE SEE', const Offset(.53, .05), AtlasMapLabelKind.water);
-    add('water:south', 'OFFENE SEE', const Offset(.38, .96), AtlasMapLabelKind.water);
+    labels.add(build('water:north', 'NÖRDLICHE SEE', const Offset(.53, .05), AtlasMapLabelKind.water)!);
+    labels.add(build('water:south', 'OFFENE SEE', const Offset(.38, .96), AtlasMapLabelKind.water)!);
     final indices = suppressAtlasLabelCollisions(
       [
         for (final label in labels)

@@ -25,6 +25,7 @@ class AtlasMapScreen extends StatelessWidget {
     final state = context.watch<AtlasState>();
     final pins = state.searchResults;
     final radarPins = state.radarPins;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
       backgroundColor: AtlasMapPalette.ocean,
@@ -116,7 +117,8 @@ class AtlasMapScreen extends StatelessWidget {
                 ),
               ),
             ),
-            _RouteCockpit(state: state, radarPins: radarPins),
+            if (!keyboardOpen)
+              _RouteCockpit(state: state, radarPins: radarPins),
           ],
         ),
       ),
@@ -159,6 +161,7 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
   late final AnimationController _zoomController;
   late Animation<Matrix4> _zoomAnimation;
   double _scale = 1;
+  Offset _viewportOffset = Offset.zero;
   Size _mapSize = Size.zero;
   bool _targetApplied = false;
 
@@ -220,6 +223,8 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
           points,
           size,
           scale: _scale,
+          viewportOffset: _viewportOffset,
+          viewportSize: size,
         );
         final clusters = _geometryCache.resolveClusters(
           points,
@@ -362,10 +367,19 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
 
   void _updateTransform() {
     if (_mapSize.isEmpty) return;
-    final scale = _transformationController.value.getMaxScaleOnAxis();
+    final matrix = _transformationController.value;
+    final scale = matrix.getMaxScaleOnAxis();
+    // Zoomed pin labels are laid out in viewport space, so they follow pans.
+    final offset = atlasMapZoomBucket(scale) == 2
+        ? Offset(matrix.storage[12], matrix.storage[13])
+        : Offset.zero;
     if (atlasMapZoomBucket(_scale) != atlasMapZoomBucket(scale) ||
-        (scale - _scale).abs() >= .008) {
-      setState(() => _scale = scale);
+        (scale - _scale).abs() >= .008 ||
+        (offset - _viewportOffset).distance >= 2) {
+      setState(() {
+        _scale = scale;
+        _viewportOffset = offset;
+      });
     }
     _worldCenter.value = projectAtlasWorldCoordinate(_normalizedCenter(_mapSize));
   }
