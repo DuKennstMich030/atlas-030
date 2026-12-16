@@ -4,7 +4,7 @@ class AppConfig {
   static const appName = 'ATLAS 030';
   static const appSubtitle = 'Taktischer Open-World-Begleiter';
   static const appVersion = '1.0.0';
-  static const storageSchemaVersion = 1;
+  static const storageSchemaVersion = 9;
   static const maxRouteStops = 5;
   static const legalContactName = '[PLATZHALTER]';
   static const legalContactEmail = '[PLATZHALTER]';
@@ -48,4 +48,13 @@ class AppConfig {
   static const collectibleCountsPreferenceKey = 'atlas.collectible_counts';
   static const scannedWildlifeIdsPreferenceKey = 'atlas.scanned_wildlife_ids';
   static const spoilerShieldPreferenceKey = 'atlas.spoiler_shield';
+  static const builtinPackId = 'builtin_atlas_030';
+  static const activePackPreferenceKey = 'atlas_active_pack_id';
+  static const installedPacksPreferenceKey = 'atlas_installed_packs_json';
+  static const dailyHuntPreferenceKey = 'atlas_daily_hunt_state_json';
+  static const unlockedTrophiesPreferenceKey = 'atlas_unlocked_trophies_json';
+  static const clockWatermarkPreferenceKey = 'atlas_clock_watermark_ms';
+  static const streamerHudPreferenceKey = 'atlas_streamer_hud_enabled';
+
+  static String packProgressKey(String packId) => 'atlas_pack_progress__$packId';
 }
