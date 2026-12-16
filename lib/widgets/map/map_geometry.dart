@@ -273,31 +273,6 @@ AtlasMapCluster? nearestAtlasMapCluster(
   return nearest;
 }
 
-AtlasMapCluster? nearestAtlasMapCluster(
-  List<AtlasMapCluster> clusters,
-  Offset position,
-  Size size, {
-  required double scale,
-  double radius = 44,
-}) {
-  final safeScale = scale.clamp(.85, 6).toDouble();
-  final radiusSquared = (radius / safeScale) * (radius / safeScale);
-  AtlasMapCluster? nearest;
-  var nearestDistanceSquared = double.infinity;
-  for (final cluster in clusters) {
-    final center = Offset(cluster.x * size.width, cluster.y * size.height);
-    final dx = center.dx - position.dx;
-    final dy = center.dy - position.dy;
-    final distanceSquared = dx * dx + dy * dy;
-    if (distanceSquared <= radiusSquared &&
-        distanceSquared < nearestDistanceSquared) {
-      nearest = cluster;
-      nearestDistanceSquared = distanceSquared;
-    }
-  }
-  return nearest;
-}
-
 List<int> suppressAtlasLabelCollisions(
   List<Rect> rectangles, {
   required List<int> priorityOrder,
