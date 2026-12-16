@@ -378,9 +378,11 @@ void main() {
       ChangeNotifierProvider<AtlasState>.value(
         value: state,
         child: MaterialApp(
-          home: ArsenalScreen(
-            section: 0,
-            onSectionChanged: (_) {},
+          home: Scaffold(
+            body: ArsenalScreen(
+              section: 0,
+              onSectionChanged: (_) {},
+            ),
           ),
         ),
       ),
@@ -401,9 +403,11 @@ void main() {
       ChangeNotifierProvider<AtlasState>.value(
         value: state,
         child: MaterialApp(
-          home: ArsenalScreen(
-            section: 1,
-            onSectionChanged: (_) {},
+          home: Scaffold(
+            body: ArsenalScreen(
+              section: 1,
+              onSectionChanged: (_) {},
+            ),
           ),
         ),
       ),
@@ -448,7 +452,10 @@ void main() {
     expect(find.text('In Kap. 5 anzeigen'), findsOneWidget);
     expect(find.text('Keine Orte gefunden'), findsNothing);
 
-    await tester.tap(find.text('In Kap. 5 anzeigen'));
+    final unlockButton = find.text('In Kap. 5 anzeigen');
+    await tester.ensureVisible(unlockButton, alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(unlockButton);
     await tester.pumpAndSettle();
     await state.flushPendingSaves();
 
