@@ -453,7 +453,7 @@ void main() {
     expect(find.text('Keine Orte gefunden'), findsNothing);
 
     final unlockButton = find.text('In Kap. 5 anzeigen');
-    await tester.ensureVisible(unlockButton, alignment: 0.5);
+    await tester.ensureVisible(unlockButton);
     await tester.pumpAndSettle();
     await tester.tap(unlockButton);
     await tester.pumpAndSettle();
