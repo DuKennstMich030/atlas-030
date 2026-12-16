@@ -5,6 +5,7 @@ import 'providers/atlas_provider.dart';
 import 'screens/arsenal_screen.dart';
 import 'screens/atlas_map_screen.dart';
 import 'screens/home_launcher_screen.dart';
+import 'screens/guide_screen.dart';
 import 'screens/progress_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/session_timer_screen.dart';
@@ -44,11 +45,25 @@ class AtlasShell extends StatelessWidget {
         isVisible: ModalRoute.isCurrentOf(context) ?? true,
         onOpen: (screen, {int? arsenalSection, String? targetId}) {
           var section = arsenalSection ?? 0;
+          final state = Provider.of<AtlasState>(context, listen: false);
+          if (screen == 1 && targetId != null) state.focusPin(targetId);
           Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (context) {
                 void back() => Navigator.of(context).pop();
                 final active = ModalRoute.isCurrentOf(context) ?? true;
+                void openMap(String pinId) {
+                  state.focusPin(pinId);
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (mapContext) => AtlasMapScreen(
+                        isActive: ModalRoute.isCurrentOf(mapContext) ?? true,
+                        targetPinId: pinId,
+                        onBackDeck: () => Navigator.of(mapContext).pop(),
+                      ),
+                    ),
+                  );
+                }
                 Widget page(Widget body) => Scaffold(
                       appBar: AppBar(
                         leading: IconButton(
@@ -62,18 +77,30 @@ class AtlasShell extends StatelessWidget {
                 return TickerMode(
                   enabled: active,
                   child: switch (screen) {
-                    1 => AtlasMapScreen(isActive: active, onBackDeck: back),
-                    2 => page(const ProgressScreen()),
+                    1 => AtlasMapScreen(
+                        isActive: active,
+                        targetPinId: targetId,
+                        onBackDeck: back,
+                      ),
+                    2 => ProgressScreen(
+                        onBackDeck: back,
+                        onMapJump: openMap,
+                      ),
                     3 => page(StatefulBuilder(
                         builder: (context, setState) => ArsenalScreen(
                           section: section,
                           targetId: targetId,
+                          onMapJump: openMap,
                           onSectionChanged: (value) => setState(() {
                             section = value;
                             targetId = null;
                           }),
                         ),
                       )),
+                    7 => GuideScreen(
+                        onBackDeck: back,
+                        onMapJump: openMap,
+                      ),
                     5 => SessionTimerScreen(isVisible: active, onBackDeck: back),
                     6 => ProfileScreen(onBackDeck: back),
                     _ => throw ArgumentError.value(screen, 'screen'),

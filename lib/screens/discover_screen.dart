@@ -322,16 +322,41 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         widget.onNavigate(2);
         break;
       case 'vehicle':
-        widget.onNavigate(3, arsenalSection: 0, targetId: entry.id);
-        break;
-      case 'gear':
-        widget.onNavigate(3, arsenalSection: 1, targetId: entry.id);
-        break;
-      case 'code':
         widget.onNavigate(3, arsenalSection: 2, targetId: entry.id);
         break;
-      case 'safehouse':
+      case 'gear':
         widget.onNavigate(3, arsenalSection: 3, targetId: entry.id);
+        break;
+      case 'code':
+        widget.onNavigate(3, arsenalSection: 8, targetId: entry.id);
+        break;
+      case 'safehouse':
+        widget.onNavigate(3, arsenalSection: 6, targetId: entry.id);
+        break;
+      case 'character':
+        widget.onNavigate(3, arsenalSection: 0, targetId: entry.id);
+        break;
+      case 'faction':
+        widget.onNavigate(3, arsenalSection: 4, targetId: entry.id);
+        break;
+      case 'business':
+        widget.onNavigate(3, arsenalSection: 5, targetId: entry.id);
+        break;
+      case 'property':
+        widget.onNavigate(3, arsenalSection: 6, targetId: entry.id);
+        break;
+      case 'radio':
+        widget.onNavigate(3, arsenalSection: 7, targetId: entry.id);
+        break;
+      case 'secret':
+      case 'district_guide':
+      case 'story_ending':
+        widget.onNavigate(7);
+        break;
+      case 'trophy':
+      case 'collectible':
+      case 'wildlife':
+        widget.onNavigate(2);
         break;
     }
 

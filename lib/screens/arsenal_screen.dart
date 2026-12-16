@@ -4,24 +4,75 @@ import 'package:provider/provider.dart';
 
 import '../providers/atlas_provider.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/character_portrait_painter.dart';
 import '../widgets/vehicle_silhouette_painter.dart';
 import 'atlas_widgets.dart';
 
 class ArsenalScreen extends StatelessWidget {
-  const ArsenalScreen({super.key, required this.section, required this.onSectionChanged, this.targetId, this.onBackDeck});
+  const ArsenalScreen({
+    super.key,
+    required this.section,
+    required this.onSectionChanged,
+    this.targetId,
+    this.onBackDeck,
+    this.onMapJump,
+  });
 
   final int section;
   final ValueChanged<int> onSectionChanged;
   final String? targetId;
   final VoidCallback? onBackDeck;
+  final ValueChanged<String>? onMapJump;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
     final cards = <Widget>[];
+    Widget mapAction(String pinId) => TextButton.icon(
+          onPressed: () {
+            state.focusPin(pinId);
+            onMapJump?.call(pinId);
+          },
+          icon: const Icon(Icons.map_outlined),
+          label: const Text('Auf der Karte zeigen'),
+        );
     switch (section) {
       case 0:
-        for (final vehicle in _prioritize(state.vehicles, targetId, (item) => item.id)) {
+        for (final character in _prioritize(
+            state.characters, targetId, (item) => item.id)) {
+          final locked = character.chapterMin > state.activeChapter;
+          cards.add(RepaintBoundary(
+            child: _CharacterCard(
+              character: character,
+              lockedChapter: locked ? character.chapterMin : null,
+              isActive: state.activeCompanionId == character.id,
+              onSelect: locked
+                  ? null
+                  : () {
+                      state.setActiveCompanion(character.id);
+                      HapticFeedback.selectionClick();
+                    },
+              mapAction: mapAction(character.linkedPinId),
+            ),
+          ));
+        }
+        break;
+      case 1:
+        for (final pin in _prioritize(state.pins, targetId, (item) => item.id)) {
+          final locked = pin.chapterMin > state.activeChapter;
+          cards.add(_Entry(
+            icon: Icons.place_outlined,
+            title: pin.title,
+            subtitle: '${pin.district} · ${atlasPinCategoryLabel(pin.category)}',
+            details: locked ? '' : pin.tip,
+            lockedChapter: locked ? pin.chapterMin : null,
+            action: mapAction(pin.id),
+          ));
+        }
+        break;
+      case 2:
+        for (final vehicle in _prioritize(
+            state.vehicles, targetId, (item) => item.id)) {
           final locked = vehicle.chapterMin > state.activeChapter;
           cards.add(_Entry(
             icon: Icons.directions_car_outlined,
@@ -38,14 +89,24 @@ class ArsenalScreen extends StatelessWidget {
             isVehicle: true,
             silhouetteKind: _vehicleSilhouetteKind(vehicle.category),
             lockedChapter: locked ? vehicle.chapterMin : null,
-            action: locked ? null : TextButton(onPressed: () => state.setActiveVehicle(vehicle.id), child: Text(state.activeVehicle?.id == vehicle.id ? 'Aktiv' : 'Auswählen')),
+            action: locked
+                ? null
+                : TextButton(
+                    onPressed: () => state.setActiveVehicle(vehicle.id),
+                    child: Text(state.activeVehicle?.id == vehicle.id
+                        ? 'Aktiv'
+                        : 'Auswählen'),
+                  ),
           ));
         }
         break;
-      case 1:
+      case 3:
         for (final item in _prioritize(state.gear, targetId, (item) => item.id)) {
           final locked = item.chapterMin > state.activeChapter;
-          cards.add(_Entry(icon: Icons.inventory_2_outlined, title: item.name, subtitle: item.category,
+          cards.add(_Entry(
+            icon: Icons.inventory_2_outlined,
+            title: item.name,
+            subtitle: item.category,
             details: item.note,
             stats: [
               ('Kraft', item.power),
@@ -53,10 +114,11 @@ class ArsenalScreen extends StatelessWidget {
               ('Mobilität', item.mobility),
             ],
             isGear: true,
-            lockedChapter: locked ? item.chapterMin : null));
+            lockedChapter: locked ? item.chapterMin : null,
+          ));
         }
         break;
-      case 2:
+      case 8:
         for (final code in _prioritize(state.codes, targetId, (item) => item.id)) {
           final locked = code.chapterMin > state.activeChapter;
           cards.add(_Entry(icon: Icons.key_outlined, title: code.title, subtitle: code.district,
@@ -70,38 +132,87 @@ class ArsenalScreen extends StatelessWidget {
             )));
         }
         break;
-      case 3:
-        for (final house in _prioritize(state.safehouses, targetId, (item) => item.id)) {
-          final locked = house.chapterMin > state.activeChapter;
-          cards.add(_Entry(icon: Icons.home_outlined, title: house.name, subtitle: house.district, details: house.perk,
-            lockedChapter: locked ? house.chapterMin : null,
-            action: locked ? null : TextButton(onPressed: () => state.setActiveSafehouse(house.id), child: Text(state.activeSafehouse?.id == house.id ? 'Aktiv' : 'Auswählen'))));
+      case 4:
+      case 5:
+      case 6:
+      case 7:
+        final domain = switch (section) {
+          4 => 'faction',
+          5 => 'business',
+          6 => 'property',
+          _ => 'radio',
+        };
+        for (final entry in _prioritize(
+          state.worldEntries.where((item) => item.domain == domain).toList(),
+          targetId,
+          (item) => item.id,
+        )) {
+          cards.add(_Entry(
+            icon: _domainIcon(domain),
+            title: entry.name,
+            subtitle: '${entry.district} · ${entry.category}',
+            details: '${entry.summary}\n${entry.statA} · ${entry.statB}',
+            lockedChapter:
+                entry.chapterMin > state.activeChapter ? entry.chapterMin : null,
+            stats: const [],
+            action: mapAction(entry.linkedPinId),
+          ));
+        }
+        if (section == 6) {
+          for (final house
+              in _prioritize(state.safehouses, targetId, (item) => item.id)) {
+            final locked = house.chapterMin > state.activeChapter;
+            cards.add(_Entry(
+              icon: Icons.home_outlined,
+              title: house.name,
+              subtitle: house.district,
+              details: house.perk,
+              lockedChapter: locked ? house.chapterMin : null,
+              action: locked
+                  ? null
+                  : TextButton(
+                      onPressed: () => state.setActiveSafehouse(house.id),
+                      child: Text(state.activeSafehouse?.id == house.id
+                          ? 'Aktiv'
+                          : 'Auswählen'),
+                    ),
+            ));
+          }
         }
         break;
     }
+    const categories = [
+      'Charaktere',
+      'Orte',
+      'Fahrzeuge',
+      'Ausrüstung',
+      'Fraktionen',
+      'Geschäfte',
+      'Immobilien',
+      'Radio',
+      'Tresor-Codes',
+    ];
     return AtlasPage(
       key: ValueKey('arsenal-$section-${targetId ?? ''}'),
       eyebrow: 'ATLAS 030 / AUSRÜSTUNG',
-      title: section == 2 ? 'Tresor-Codes' : 'Codex',
-      subtitle: 'Fahrzeuge, Ausrüstung und weitere Hilfsmittel.',
+      title: section == 8 ? 'Tresor-Codes' : 'Codex',
+      subtitle: 'Neun verknüpfte Bereiche der Küstenwelt.',
       onBackDeck: onBackDeck,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final (index, label) in [
-              'Fahrzeuge',
-              'Ausrüstung',
-              'Codes',
-              'Unterschlüpfe',
-            ].indexed)
-              ChoiceChip(
-                label: Text(label),
-                selected: section == index,
-                onSelected: (_) => onSectionChanged(index),
-              ),
-          ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (index, label) in categories.indexed)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: section == index,
+                  onSelected: (_) => onSectionChanged(index),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 20),
         if (state.isLoading)
@@ -115,6 +226,7 @@ class ArsenalScreen extends StatelessWidget {
       ],
     );
   }
+
 
   Future<void> _copyCode(BuildContext context, String code) async {
     try {
@@ -220,6 +332,80 @@ class _Entry extends StatelessWidget {
   }
 }
 
+class _CharacterCard extends StatelessWidget {
+  const _CharacterCard({
+    required this.character,
+    required this.isActive,
+    required this.onSelect,
+    required this.mapAction,
+    this.lockedChapter,
+  });
+
+  final AtlasCharacter character;
+  final bool isActive;
+  final VoidCallback? onSelect;
+  final Widget mapAction;
+  final int? lockedChapter;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = lockedChapter != null;
+    return AtlasCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RepaintBoundary(
+            child: CustomPaint(
+              size: const Size(82, 102),
+              painter: CharacterPortraitPainter(
+                paletteIndex: character.paletteIndex,
+                accentHex: character.accentHex,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(character.name,
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  '${character.faction} · ${character.district} · ${character.role}',
+                  style: const TextStyle(
+                      color: AtlasColors.accent, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                if (locked)
+                  Text('Verfügbar ab Kapitel $lockedChapter',
+                      style: Theme.of(context).textTheme.bodyMedium)
+                else
+                  Text(character.bio,
+                      style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 0,
+                  children: [
+                    TextButton(
+                      onPressed: onSelect,
+                      child: Text(isActive
+                          ? 'Aktiver Begleiter'
+                          : 'Als Begleiter auf Home wählen'),
+                    ),
+                    mapAction,
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _StatBar extends StatelessWidget {
   const _StatBar({required this.label, required this.value});
 
@@ -286,4 +472,11 @@ String _vehicleSilhouetteKind(String category) => switch (category) {
       'Gelände' => 'offroader',
       'Boot' => 'boat',
       _ => 'sports_car',
+    };
+
+IconData _domainIcon(String domain) => switch (domain) {
+      'faction' => Icons.groups_outlined,
+      'business' => Icons.storefront_outlined,
+      'property' => Icons.home_work_outlined,
+      _ => Icons.radio_outlined,
     };

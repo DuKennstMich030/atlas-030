@@ -2,6 +2,7 @@ import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/main.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/home_launcher_screen.dart';
+import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/widgets/launcher_app_icon.dart';
 import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
@@ -45,20 +46,34 @@ void main() {
         ('Tresor-Codes', 'Tresor-Codes'),
       ]) {
         await tester.tap(find.text(label));
-        await tester.pumpAndSettle();
+        await _settleRoute(tester);
         expect(find.text(heading), findsOneWidget);
         expect(find.byIcon(Icons.arrow_back), findsOneWidget);
         expect(find.byType(NavigationBar), findsNothing);
         expect(find.byType(BottomNavigationBar), findsNothing);
         expect(find.byKey(const ValueKey('atlas-tab-0')), findsNothing);
-        expect(find.byType(HomeLauncherScreen), findsNothing);
+        if (label == 'Codex') {
+          for (final category in const [
+            'Charaktere',
+            'Orte',
+            'Fahrzeuge',
+            'Ausrüstung',
+            'Fraktionen',
+            'Geschäfte',
+            'Immobilien',
+            'Radio',
+            'Tresor-Codes',
+          ]) {
+            expect(find.text(category), findsOneWidget);
+          }
+        }
         await tester.tap(find.byTooltip('Zum Taktik-Deck'));
-        await tester.pumpAndSettle();
+        await _settleRoute(tester);
         expect(find.text('SEITE 1 / 2'), findsOneWidget);
       }
 
       await tester.drag(find.byType(PageView), const Offset(-350, 0));
-      await tester.pumpAndSettle();
+      await _settleRoute(tester);
       expect(find.text('SEITE 2 / 2'), findsOneWidget);
       expect(find.byType(LauncherAppIcon), findsNWidgets(4));
       for (final label in ['Profil', 'Story-Shield', 'Bezirke', 'Über App']) {
@@ -75,7 +90,7 @@ void main() {
     expect(find.textContaining('Küstenscout Lina'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Profil & Themen'));
-    await tester.pumpAndSettle();
+    await _settleRoute(tester);
     final companion = find.widgetWithText(TextField, 'Name der Begleitperson');
     expect(find.descendant(of: find.byType(ListView), matching: companion),
         findsOneWidget);
@@ -83,7 +98,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     await tester.tap(find.byTooltip('Zum Taktik-Deck'));
-    await tester.pumpAndSettle();
+    await _settleRoute(tester);
     expect(
       find.descendant(
         of: find.byType(HomeLauncherScreen),
@@ -91,6 +106,106 @@ void main() {
       ),
       findsOneWidget,
     );
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('Codex companion selection updates the launcher HUD immediately',
+      (tester) async {
+    _useHandheldViewport(tester);
+    final state = await _loadState();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Codex'));
+    await _settleRoute(tester);
+    await tester
+        .ensureVisible(find.text('Als Begleiter auf Home wählen').first);
+    await tester.tap(find.text('Als Begleiter auf Home wählen').first);
+    await tester.pump();
+
+    expect(state.activeCompanionId, 'char_001');
+    expect(state.activeCompanionName, 'Lina Brandt');
+    await tester.tap(find.byTooltip('Zum Taktik-Deck'));
+    await _settleRoute(tester);
+    expect(
+      find.descendant(
+        of: find.byType(HomeLauncherScreen),
+        matching: find.textContaining('Lina Brandt'),
+      ),
+      findsOneWidget,
+    );
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('Codex map action opens the map focused on its linked pin',
+      (tester) async {
+    _useHandheldViewport(tester);
+    final state = await _loadState();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Codex'));
+    await _settleRoute(tester);
+    await tester.tap(find.text('Orte'));
+    await _settleRoute(tester);
+    final mapAction = find.text('Auf der Karte zeigen').first;
+    await tester.ensureVisible(mapAction);
+    await tester.tap(mapAction);
+    await _settleRoute(tester);
+
+    expect(find.byType(AtlasMapScreen), findsOneWidget);
+    expect(state.selectedPin?.id, 'p01');
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('guide lists five endings and shields locked summaries',
+      (tester) async {
+    _useHandheldViewport(tester);
+    final state = await _loadState();
+    state.setActiveChapter(1);
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Führer'));
+    await _settleRoute(tester);
+    await tester.tap(find.text('Story-Enden'));
+    await _settleRoute(tester);
+    expect(find.textContaining('Gemeinsamer Kurs'), findsOneWidget);
+    expect(
+      find.textContaining('Die Nachbarschaften teilen Karten'),
+      findsNothing,
+    );
+    await tester.tap(find.byTooltip('Spoiler-Schutz ausschalten'));
+    await tester.pump();
+    expect(
+      find.textContaining('Die Nachbarschaften teilen Karten'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.textContaining('Neue Gezeitenkarte'),
+      350,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.textContaining('Neue Gezeitenkarte'), findsOneWidget);
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('collectible set counter updates through plus and minus',
+      (tester) async {
+    _useHandheldViewport(tester);
+    final state = await _loadState();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Fortschritt'));
+    await _settleRoute(tester);
+    expect(find.text('Verpassbares noch offen'), findsOneWidget);
+    await tester.tap(find.text('Sammelsets'));
+    await _settleRoute(tester);
+    expect(find.textContaining('0 / 12'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sammelstand erhöhen').first);
+    await tester.pump();
+    expect(state.collectibleCounts['set_nord'], 1);
+    expect(find.textContaining('1 / 12'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sammelstand verringern').first);
+    await tester.pump();
+    expect(state.collectibleCounts['set_nord'], 0);
     await state.flushPendingSaves();
   });
 
@@ -102,7 +217,7 @@ void main() {
       await tester.pumpWidget(AtlasApp(state: state));
 
       await tester.tap(find.text('Orte, Codes, Fahrzeuge, Aufträge suchen…'));
-      await tester.pumpAndSettle();
+      await _settleRoute(tester);
       expect(find.text('TAKTIK-SUCHE'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Hafenroller');
       await tester.pump(const Duration(milliseconds: 300));
@@ -122,7 +237,7 @@ void main() {
       await tester.pumpWidget(AtlasApp(state: state));
 
       await tester.tap(find.text('Orte, Codes, Fahrzeuge, Aufträge suchen…'));
-      await tester.pumpAndSettle();
+      await _settleRoute(tester);
       expect(find.text('TAKTIK-SUCHE'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Fernlaterne');
       await tester.pump(const Duration(milliseconds: 300));
@@ -143,20 +258,20 @@ void main() {
     final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
     await tester.tap(find.text('Karte'));
-    await tester.pumpAndSettle();
+    await _settleRoute(tester);
     expect(find.text('${state.pins.length} ORTE'), findsOneWidget);
     const pinTitle = 'Laternenpier';
     await tester.enterText(find.byType(TextField), pinTitle);
     await tester.pump();
     FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
+    await _settleRoute(tester);
 
     final pin = state.searchResults.singleWhere((pin) => pin.title == pinTitle);
     final paint = tester.getRect(find.byWidgetPredicate(
       (widget) => widget is CustomPaint && widget.painter is AtlasVectorPainter,
     ));
     await tester.tapAt(paint.topLeft + Offset(pin.x * paint.width, pin.y * paint.height));
-    await tester.pumpAndSettle();
+    await _settleRoute(tester);
     expect(find.text('Nordhafen'), findsOneWidget);
     expect(find.textContaining(pin.reward), findsOneWidget);
     expect(find.byTooltip('Koordinaten kopieren'), findsOneWidget);
