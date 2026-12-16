@@ -7,7 +7,9 @@ import '../theme/atlas_theme.dart';
 import 'atlas_widgets.dart';
 
 class ProgressScreen extends StatelessWidget {
-  const ProgressScreen({super.key});
+  const ProgressScreen({super.key, this.onBackDeck});
+
+  final VoidCallback? onBackDeck;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +26,7 @@ class ProgressScreen extends StatelessWidget {
       eyebrow: 'ATLAS 030 / DEIN STATUS',
       title: 'Fortschritt',
       subtitle: 'Deine Erkundungen und Aufträge auf einen Blick.',
+      onBackDeck: onBackDeck,
       children: [
         if (state.isLoading)
           const Padding(padding: EdgeInsets.only(bottom: 16), child: Center(child: CircularProgressIndicator()))

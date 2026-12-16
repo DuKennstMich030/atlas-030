@@ -4,14 +4,16 @@ import 'package:provider/provider.dart';
 
 import '../providers/atlas_provider.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/vehicle_silhouette_painter.dart';
 import 'atlas_widgets.dart';
 
 class ArsenalScreen extends StatelessWidget {
-  const ArsenalScreen({super.key, required this.section, required this.onSectionChanged, this.targetId});
+  const ArsenalScreen({super.key, required this.section, required this.onSectionChanged, this.targetId, this.onBackDeck});
 
   final int section;
   final ValueChanged<int> onSectionChanged;
   final String? targetId;
+  final VoidCallback? onBackDeck;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +36,7 @@ class ArsenalScreen extends StatelessWidget {
               ('Handling', vehicle.handling),
             ],
             isVehicle: true,
+            silhouetteKind: _vehicleSilhouetteKind(vehicle.category),
             lockedChapter: locked ? vehicle.chapterMin : null,
             action: locked ? null : TextButton(onPressed: () => state.setActiveVehicle(vehicle.id), child: Text(state.activeVehicle?.id == vehicle.id ? 'Aktiv' : 'Auswählen')),
           ));
@@ -81,14 +84,24 @@ class ArsenalScreen extends StatelessWidget {
       eyebrow: 'ATLAS 030 / AUSRÜSTUNG',
       title: 'Arsenal',
       subtitle: 'Fahrzeuge, Ausrüstung und weitere Hilfsmittel.',
+      onBackDeck: onBackDeck,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.only(right: 24),
-          child: Row(children: [
-            for (final (index, label) in ['Fahrzeuge', 'Ausrüstung', 'Codes', 'Unterschlüpfe'].indexed)
-              Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(label), selected: section == index, onSelected: (_) => onSectionChanged(index))),
-          ]),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final (index, label) in [
+              'Fahrzeuge',
+              'Ausrüstung',
+              'Codes',
+              'Unterschlüpfe',
+            ].indexed)
+              ChoiceChip(
+                label: Text(label),
+                selected: section == index,
+                onSelected: (_) => onSectionChanged(index),
+              ),
+          ],
         ),
         const SizedBox(height: 20),
         if (state.isLoading)
@@ -141,6 +154,7 @@ class _Entry extends StatelessWidget {
     this.vaultCode,
     this.isVehicle = false,
     this.isGear = false,
+    this.silhouetteKind,
   });
   final IconData icon;
   final String title;
@@ -152,6 +166,7 @@ class _Entry extends StatelessWidget {
   final String? vaultCode;
   final bool isVehicle;
   final bool isGear;
+  final String? silhouetteKind;
 
   @override
   Widget build(BuildContext context) {
@@ -160,7 +175,9 @@ class _Entry extends StatelessWidget {
       if (!locked && (isVehicle || isGear))
         Padding(
           padding: const EdgeInsets.only(top: 4, right: 12),
-          child: _ItemSilhouette(isVehicle: isVehicle),
+          child: _ItemSilhouette(
+            kind: silhouetteKind ?? 'tactical_gear',
+          ),
         )
       else
         Icon(locked ? Icons.lock_outline : icon, color: locked ? AtlasColors.muted : AtlasColors.accent),
@@ -228,7 +245,17 @@ class _StatBar extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: FractionallySizedBox(
                   widthFactor: (value / 100).clamp(0.0, 1.0).toDouble(),
-                  child: const ColoredBox(color: AtlasColors.accent),
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Color(0xFFB8F2FF),
+                            AtlasColors.accent,
+                            Color(0xFF147FC1),
+                          ],
+                        ),
+                      ),
+                    ),
                 ),
               ),
             ),
@@ -238,73 +265,25 @@ class _StatBar extends StatelessWidget {
 }
 
 class _ItemSilhouette extends StatelessWidget {
-  const _ItemSilhouette({required this.isVehicle});
+  const _ItemSilhouette({required this.kind});
 
-  final bool isVehicle;
+  final String kind;
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
         child: CustomPaint(
           size: const Size(52, 42),
-          painter: _ItemSilhouettePainter(
+          painter: VehicleSilhouettePainter(
+            kind: kind,
             color: AtlasColors.accent,
-            isVehicle: isVehicle,
           ),
         ),
       );
 }
 
-class _ItemSilhouettePainter extends CustomPainter {
-  const _ItemSilhouettePainter({required this.color, required this.isVehicle});
-
-  final Color color;
-  final bool isVehicle;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fill = Paint()..color = color;
-    final outline = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    if (isVehicle) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(4, 17, size.width - 8, 14),
-          const Radius.circular(6),
-        ),
-        fill,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(13, 9, size.width - 26, 13),
-          const Radius.circular(5),
-        ),
-        outline,
-      );
-      canvas.drawCircle(Offset(14, 32), 4, Paint()..color = AtlasColors.surface);
-      canvas.drawCircle(Offset(38, 32), 4, Paint()..color = AtlasColors.surface);
-    } else {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(12, 9, 28, 29),
-          const Radius.circular(8),
-        ),
-        outline,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(18, 5, 16, 8),
-          const Radius.circular(4),
-        ),
-        fill,
-      );
-      canvas.drawLine(const Offset(18, 22), const Offset(34, 22), outline);
-      canvas.drawLine(const Offset(26, 15), const Offset(26, 34), outline);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ItemSilhouettePainter oldDelegate) =>
-      color != oldDelegate.color || isVehicle != oldDelegate.isVehicle;
-}
+String _vehicleSilhouetteKind(String category) => switch (category) {
+      'Motorrad' => 'motorcycle',
+      'Gelände' => 'offroader',
+      'Boot' => 'boat',
+      _ => 'sports_car',
+    };

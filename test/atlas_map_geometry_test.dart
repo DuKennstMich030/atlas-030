@@ -51,4 +51,60 @@ void main() {
     )!;
     expect(isAtlasMapHitWithinTouchTarget(outside, scale: 2), isFalse);
   });
+
+  test('uses discrete zoom buckets and merges nearby map pins', () {
+    final points = [
+      const AtlasMapPoint(
+        id: 'one',
+        label: 'One',
+        category: 'landmark',
+        x: .20,
+        y: .30,
+        kind: AtlasMapPointKind.pin,
+      ),
+      const AtlasMapPoint(
+        id: 'two',
+        label: 'Two',
+        category: 'intel',
+        x: .22,
+        y: .31,
+        kind: AtlasMapPointKind.pin,
+      ),
+      const AtlasMapPoint(
+        id: 'three',
+        label: 'Three',
+        category: 'stash',
+        x: .82,
+        y: .72,
+        kind: AtlasMapPointKind.pin,
+      ),
+    ];
+
+    expect(atlasMapZoomBucket(1.59), 0);
+    expect(atlasMapZoomBucket(1.6), 1);
+    final clusters = clusterAtlasMapPoints(
+      points,
+      zoomBucket: atlasMapZoomBucket(1),
+    );
+    expect(clusters, hasLength(1));
+    expect(clusters.single.count, 2);
+    expect(clusters.single.category, 'landmark');
+    expect(
+      clusterAtlasMapPoints(points, zoomBucket: atlasMapZoomBucket(1.6)),
+      isEmpty,
+    );
+    for (final cluster in clusters) {
+      cluster.labelPainter.dispose();
+    }
+  });
+
+  test('world coordinate projection is shared and reversible', () {
+    final coordinate = projectAtlasWorldCoordinate(
+      const Offset(.2382857143, .4268571429),
+    );
+
+    expect(coordinate.formatted, '-3664, 1024');
+    expect(coordinate.toNormalized().dx, closeTo(.2382857143, .0001));
+    expect(coordinate.toNormalized().dy, closeTo(.4268571429, .0001));
+  });
 }

@@ -11,9 +11,14 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class AtlasMapScreen extends StatelessWidget {
-  const AtlasMapScreen({super.key, required this.isActive});
+  const AtlasMapScreen({
+    super.key,
+    required this.isActive,
+    this.onBackDeck,
+  });
 
   final bool isActive;
+  final VoidCallback? onBackDeck;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +31,13 @@ class AtlasMapScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: AtlasMapPalette.background,
         foregroundColor: AtlasMapPalette.text,
+        leading: onBackDeck == null
+            ? null
+            : IconButton(
+                tooltip: 'Zum Taktik-Deck',
+                onPressed: onBackDeck,
+                icon: const Icon(Icons.arrow_back),
+              ),
         title: const Text('KARTE'),
         actions: [
           IconButton(
@@ -136,7 +148,8 @@ class _AtlasMapCanvas extends StatefulWidget {
   State<_AtlasMapCanvas> createState() => _AtlasMapCanvasState();
 }
 
-class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
+class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
+    with SingleTickerProviderStateMixin {
   final AtlasGeometryCache _geometryCache = AtlasGeometryCache();
   final TransformationController _transformationController =
       TransformationController();
@@ -144,6 +157,8 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
 
   @override
   void dispose() {
+    _zoomController.dispose();
+    _worldCenter.dispose();
     _geometryCache.dispose();
     _transformationController.dispose();
     super.dispose();
@@ -166,6 +181,11 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
           size,
           scale: _scale,
         );
+        final clusters = _geometryCache.resolveClusters(
+          points,
+          zoomBucket: atlasMapZoomBucket(_scale),
+        );
+        final gridLabels = _geometryCache.resolveGridLabels();
         final landmasses = _geometryCache.resolveLandmasses(size);
         final highways = _geometryCache.resolveHighways(size);
         final bathymetry = _geometryCache.resolveBathymetry(size);
@@ -173,58 +193,127 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
         final portStructures = _geometryCache.resolvePortStructures(size);
         final buildings = _geometryCache.resolveBuildings(size);
 
-        return RepaintBoundary(
-          child: TickerMode(
-            enabled: widget.isActive,
-            child: InteractiveViewer(
-              transformationController: _transformationController,
-              minScale: 0.85,
-              maxScale: 6,
-              constrained: false,
-              clipBehavior: Clip.hardEdge,
-              onInteractionUpdate: (_) =>
-                  _updateScale(size, widget.onViewportCenterChanged),
-              child: SizedBox(
-                width: size.width,
-                height: size.height,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CustomPaint(
-                      painter: AtlasVectorPainter(
-                        points: points,
-                        landmasses: landmasses,
-                        highways: highways,
-                        bathymetry: bathymetry,
-                        bridges: bridges,
-                        portStructures: portStructures,
-                        buildings: buildings,
-                        labels: labels,
-                        scale: _scale,
-                        selectedPinId: widget.selectedPinId,
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(
+              child: TickerMode(
+                enabled: widget.isActive,
+                child: InteractiveViewer(
+                  transformationController: _transformationController,
+                  minScale: 0.85,
+                  maxScale: 6,
+                  constrained: false,
+                  clipBehavior: Clip.hardEdge,
+                  onInteractionUpdate: (_) =>
+                      _updateScale(size, widget.onViewportCenterChanged),
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CustomPaint(
+                          painter: AtlasVectorPainter(
+                            points: points,
+                            landmasses: landmasses,
+                            highways: highways,
+                            bathymetry: bathymetry,
+                            bridges: bridges,
+                            portStructures: portStructures,
+                            buildings: buildings,
+                            labels: labels,
+                            clusters: clusters,
+                            gridLabels: gridLabels,
+                            scale: _scale,
+                            selectedPinId: widget.selectedPinId,
+                          ),
+                        ),
+                        if (widget.selectedPinId != null)
+                          RepaintBoundary(
+                            child: _SelectedPinPulse(
+                              points: points,
+                              selectedPinId: widget.selectedPinId!,
+                              scale: _scale,
+                            ),
+                          ),
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (details) => _selectNearest(
+                              details.localPosition,
+                              size,
+                              points,
+                              clusters,
+                            ),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: ValueListenableBuilder<AtlasWorldCoordinate>(
+                valueListenable: _worldCenter,
+                builder: (context, coordinate, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xE60B1222),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: Colors.white.withValues(alpha: .16)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                    child: Text(
+                      'KOORD. ${coordinate.formatted}',
+                      style: const TextStyle(
+                        color: AtlasMapPalette.text,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (widget.selectedPinId != null)
-                      RepaintBoundary(
-                        child: _SelectedPinPulse(
-                          points: points,
-                          selectedPinId: widget.selectedPinId!,
-                          scale: _scale,
-                        ),
-                      ),
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (details) =>
-                            _selectNearest(details.localPosition, size, points),
-                        child: const SizedBox.expand(),
-                      ),
+                  ),
+                ),
+              ),
+            ),
+            const IgnorePointer(
+              child: Center(
+                child: Icon(Icons.add, size: 22, color: Color(0xBBE6F5FF)),
+              ),
+            ),
+            Positioned(
+              left: 10,
+              bottom: 10,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xE60B1222),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withValues(alpha: .16)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Verkleinern',
+                      onPressed: () => _zoomBy(size, .75),
+                      icon: const Icon(Icons.remove),
+                      color: AtlasMapPalette.text,
+                    ),
+                    IconButton(
+                      tooltip: 'Vergrößern',
+                      onPressed: () => _zoomBy(size, 1.4),
+                      icon: const Icon(Icons.add),
+                      color: AtlasMapPalette.text,
                     ),
                   ],
                 ),
               ),
             ),
-          ),
+          ],
         );
       },
     );
@@ -234,6 +323,7 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
     Size size,
     void Function(double x, double y) onViewportCenterChanged,
   ) {
+    if (_zoomController.isAnimating) _zoomController.stop();
     final nextScale = _transformationController.value.getMaxScaleOnAxis();
     final clampedScale = nextScale.clamp(0.85, 6).toDouble();
     final thresholdChanged = (_scale < 1.85) != (clampedScale < 1.85);
@@ -247,14 +337,61 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
     final y = ((size.height / 2 - matrix[13]) / clampedScale / size.height)
         .clamp(0.0, 1.0)
         .toDouble();
+    _worldCenter.value = projectAtlasWorldCoordinate(Offset(x, y));
     onViewportCenterChanged(x, y);
+  }
+
+  void _zoomBy(Size size, double factor) {
+    final nextScale = (_scale * factor).clamp(.85, 6).toDouble();
+    final current = _transformationController.value.storage;
+    final center = Offset(
+      ((size.width / 2 - current[12]) / _scale / size.width)
+          .clamp(0.0, 1.0)
+          .toDouble(),
+      ((size.height / 2 - current[13]) / _scale / size.height)
+          .clamp(0.0, 1.0)
+          .toDouble(),
+    );
+    _animateZoomToPoint(center, nextScale, size);
+  }
+
+  void _animateZoomToPoint(Offset center, double targetScale, Size size) {
+    final begin = Matrix4.copy(_transformationController.value);
+    final end = Matrix4.identity()
+      ..translate(
+        size.width / 2 - center.dx * size.width * targetScale,
+        size.height / 2 - center.dy * size.height * targetScale,
+      )
+      ..scale(targetScale);
+    _zoomAnimation = Matrix4Tween(begin: begin, end: end).animate(
+      CurvedAnimation(parent: _zoomController, curve: Curves.easeOutCubic),
+    );
+    setState(() => _scale = targetScale);
+    _worldCenter.value = projectAtlasWorldCoordinate(center);
+    widget.onViewportCenterChanged(center.dx, center.dy);
+    _zoomController.forward(from: 0);
   }
 
   void _selectNearest(
     Offset position,
     Size size,
     List<AtlasMapPoint> points,
+    List<AtlasMapCluster> clusters,
   ) {
+    final cluster = nearestAtlasMapCluster(
+      clusters,
+      position,
+      size,
+      scale: _scale,
+    );
+    if (cluster != null) {
+      _animateZoomToPoint(
+        Offset(cluster.x, cluster.y),
+        (_scale * 2).clamp(1.7, 6).toDouble(),
+        size,
+      );
+      return;
+    }
     final hit = nearestAtlasMapPoint(points, position, size);
     if (hit != null && isAtlasMapHitWithinTouchTarget(hit, scale: _scale)) {
       if (hit.index < widget.pins.length) {
@@ -266,6 +403,15 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas> {
     }
     widget.onPinSelected(null);
   }
+
+  late final ValueNotifier<AtlasWorldCoordinate> _worldCenter =
+      ValueNotifier(projectAtlasWorldCoordinate(const Offset(.5, .5)));
+  late final AnimationController _zoomController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  )..addListener(() => _transformationController.value = _zoomAnimation.value);
+  late Animation<Matrix4> _zoomAnimation =
+      AlwaysStoppedAnimation(Matrix4.identity());
 }
 
 class _SelectedPinPulse extends StatefulWidget {
@@ -297,31 +443,28 @@ class _SelectedPinPulseState extends State<_SelectedPinPulse>
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) => CustomPaint(
-          painter: _SelectedPinPulsePainter(
-            points: widget.points,
-            selectedPinId: widget.selectedPinId,
-            scale: widget.scale,
-            phase: _controller.value,
-          ),
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _SelectedPinPulsePainter(
+          points: widget.points,
+          selectedPinId: widget.selectedPinId,
+          scale: widget.scale,
+          controller: _controller,
         ),
       );
 }
 
 class _SelectedPinPulsePainter extends CustomPainter {
-  const _SelectedPinPulsePainter({
+  _SelectedPinPulsePainter({
     required this.points,
     required this.selectedPinId,
     required this.scale,
-    required this.phase,
-  });
+    required this.controller,
+  }) : super(repaint: controller);
 
   final List<AtlasMapPoint> points;
   final String selectedPinId;
   final double scale;
-  final double phase;
+  final Animation<double> controller;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -333,6 +476,7 @@ class _SelectedPinPulsePainter extends CustomPainter {
       }
     }
     if (point == null) return;
+    final phase = controller.value;
     final radius = 8 + phase * 14;
     canvas.drawCircle(
       Offset(point.x * size.width, point.y * size.height),
@@ -349,10 +493,14 @@ class _SelectedPinPulsePainter extends CustomPainter {
       points != oldDelegate.points ||
       selectedPinId != oldDelegate.selectedPinId ||
       scale != oldDelegate.scale ||
-      phase != oldDelegate.phase;
+      controller != oldDelegate.controller;
 }
 
 void _showPinDetails(BuildContext context, AtlasState state, AtlasPin pin) {
+  final screenContext = context;
+  final coordinate = projectAtlasWorldCoordinate(
+    Offset(pin.x, pin.y),
+  ).formatted;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -367,11 +515,47 @@ void _showPinDetails(BuildContext context, AtlasState state, AtlasPin pin) {
             isCompleted: state.completedPinIds.contains(pin.id),
             isInRoute: state.routePinIds.contains(pin.id),
             routeIsFull: state.routePinIds.length >= 5,
+            coordinate: coordinate,
             onClose: () => Navigator.pop(context),
-            onToggleCompleted: () {
-              if (state.nextRoutePin?.id == pin.id) {
-                HapticFeedback.mediumImpact();
+            onCopyCoordinate: () async {
+              try {
+                await Clipboard.setData(ClipboardData(text: coordinate));
+                if (screenContext.mounted) {
+                  ScaffoldMessenger.of(screenContext).showSnackBar(
+                    const SnackBar(content: Text('Koordinaten kopiert.')),
+                  );
+                }
+              } catch (_) {
+                if (screenContext.mounted) {
+                  ScaffoldMessenger.of(screenContext).showSnackBar(
+                    const SnackBar(
+                      content: Text('Koordinaten konnten nicht kopiert werden.'),
+                    ),
+                  );
+                }
               }
+            },
+            onNextUndiscovered: () {
+              AtlasPin? next;
+              for (final candidate in state.pins) {
+                if (candidate.chapterMin <= state.activeChapter &&
+                    !state.completedPinIds.contains(candidate.id) &&
+                    candidate.id != pin.id) {
+                  next = candidate;
+                  break;
+                }
+              }
+              if (next == null) return;
+              state.selectPin(next);
+              Navigator.pop(context);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (screenContext.mounted) {
+                  _showPinDetails(screenContext, state, next!);
+                }
+              });
+            },
+            onToggleCompleted: () {
+              HapticFeedback.mediumImpact();
               state.togglePinCompleted(pin.id);
             },
             onToggleRoute: () {
@@ -484,61 +668,49 @@ class _MapFilterSheet extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                _FilterDropdown(
-                  label: 'Kategorie',
-                  allLabel: 'Alle Kategorien',
-                  selected: state.categoryFilter,
-                  choices: state.availableCategories,
-                  displayChoice: atlasPinCategoryLabel,
-                  onChanged: state.setCategoryFilter,
+                const Text('KATEGORIE'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 4,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Alle'),
+                      selected: state.categoryFilter == null,
+                      onSelected: (_) => state.setCategoryFilter(null),
+                    ),
+                    for (final category in state.availableCategories)
+                      ChoiceChip(
+                        label: Text(atlasPinCategoryLabel(category)),
+                        selected: state.categoryFilter == category,
+                        onSelected: (_) => state.setCategoryFilter(category),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _FilterDropdown(
-                  label: 'Bezirk',
-                  allLabel: 'Alle Bezirke',
-                  selected: state.districtFilter,
-                  choices: state.availableDistricts,
-                  displayChoice: (district) => district,
-                  onChanged: state.setDistrictFilter,
+                const SizedBox(height: 14),
+                const Text('BEZIRK'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 4,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Alle'),
+                      selected: state.districtFilter == null,
+                      onSelected: (_) => state.setDistrictFilter(null),
+                    ),
+                    for (final district in state.availableDistricts)
+                      ChoiceChip(
+                        label: Text(district),
+                        selected: state.districtFilter == district,
+                        onSelected: (_) => state.setDistrictFilter(district),
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
         ),
-      );
-}
-
-class _FilterDropdown extends StatelessWidget {
-  const _FilterDropdown({
-    required this.label,
-    required this.allLabel,
-    required this.selected,
-    required this.choices,
-    required this.displayChoice,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String allLabel;
-  final String? selected;
-  final List<String> choices;
-  final String Function(String) displayChoice;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonFormField<String>(
-        value: selected ?? '',
-        isExpanded: true,
-        decoration: InputDecoration(labelText: label),
-        items: [
-          DropdownMenuItem(value: '', child: Text(allLabel)),
-          for (final choice in choices)
-            DropdownMenuItem(
-              value: choice,
-              child: Text(displayChoice(choice)),
-            ),
-        ],
-        onChanged: (value) => onChanged(value == null || value.isEmpty ? null : value),
       );
 }
 
@@ -548,7 +720,10 @@ class _SelectedPinCard extends StatelessWidget {
     required this.isCompleted,
     required this.isInRoute,
     required this.routeIsFull,
+    required this.coordinate,
     required this.onClose,
+    required this.onCopyCoordinate,
+    required this.onNextUndiscovered,
     required this.onToggleCompleted,
     required this.onToggleRoute,
   });
@@ -557,7 +732,10 @@ class _SelectedPinCard extends StatelessWidget {
   final bool isCompleted;
   final bool isInRoute;
   final bool routeIsFull;
+  final String coordinate;
   final VoidCallback onClose;
+  final VoidCallback onCopyCoordinate;
+  final VoidCallback onNextUndiscovered;
   final VoidCallback onToggleCompleted;
   final VoidCallback onToggleRoute;
 
@@ -612,6 +790,27 @@ class _SelectedPinCard extends StatelessWidget {
                   ),
                 ),
               ],
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Koordinaten  $coordinate',
+                        style: const TextStyle(
+                          color: AtlasMapPalette.accent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Koordinaten kopieren',
+                      onPressed: onCopyCoordinate,
+                      icon: const Icon(Icons.copy, size: 18),
+                    ),
+                  ],
+                ),
+              ),
               if (pin.missable)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
@@ -643,11 +842,19 @@ class _SelectedPinCard extends StatelessWidget {
                       onPressed: isCompleted ? null : onToggleCompleted,
                       icon: const Icon(Icons.check_circle_outline),
                       label: Text(
-                        isCompleted ? 'Erledigt' : 'Als erledigt markieren',
+                        isCompleted ? 'Gefunden' : 'Als gefunden markieren',
                       ),
                     ),
                   ),
                 ],
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: onNextUndiscovered,
+                  icon: const Icon(Icons.skip_next),
+                  label: const Text('Nächstes unentdecktes'),
+                ),
               ),
             ],
           ),

@@ -31,4 +31,9 @@ class AppConfig {
   static const activeSafehousePreferenceKey = 'atlas.active_safehouse_id';
   static const routePinIdsPreferenceKey = 'atlas.route_pin_ids';
   static const storageSchemaVersionPreferenceKey = 'atlas.schema_version';
+  static const playerNamePreferenceKey = 'atlas.player_name';
+  static const worldThemePreferenceKey = 'atlas.world_theme';
+  static const weatherEffectPreferenceKey = 'atlas.weather_effect';
+  static const avatarEmblemPreferenceKey = 'atlas.avatar_emblem';
+  static const sessionEndEpochMsPreferenceKey = 'atlas.session_end_epoch_ms';
 }

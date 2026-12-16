@@ -25,6 +25,10 @@ class AtlasGeometryCache {
   List<AtlasMapPoint>? _labelSource;
   Size? _labelSize;
   double? _labelScale;
+  List<AtlasMapCluster> _clusters = const [];
+  List<AtlasMapPoint>? _clusterSource;
+  int? _clusterBucket;
+  List<AtlasMapGridLabel>? _gridLabels;
 
   List<AtlasMapPoint> resolvePoints({
     required List<AtlasPin> pins,
@@ -163,11 +167,51 @@ class AtlasGeometryCache {
     return _labels;
   }
 
+  List<AtlasMapCluster> resolveClusters(
+    List<AtlasMapPoint> points, {
+    required int zoomBucket,
+  }) {
+    if (!identical(_clusterSource, points) || _clusterBucket != zoomBucket) {
+      for (final cluster in _clusters) {
+        cluster.labelPainter.dispose();
+      }
+      _clusterSource = points;
+      _clusterBucket = zoomBucket;
+      _clusters = clusterAtlasMapPoints(points, zoomBucket: zoomBucket);
+    }
+    return _clusters;
+  }
+
+  List<AtlasMapGridLabel> resolveGridLabels() =>
+      _gridLabels ??= List.unmodifiable([
+        for (var column = 0; column < 5; column++)
+          for (var row = 0; row < 5; row++)
+            AtlasMapGridLabel(
+              text: '${'GHIJK'[column]}${row + 8}',
+              x: (column + .5) / 5,
+              y: (row + .5) / 5,
+              textPainter: _textPainterFor(
+                '${'GHIJK'[column]}${row + 8}',
+                const TextStyle(
+                  color: Color(0x779BC5E8),
+                  fontSize: 8,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .5,
+                ),
+                40,
+              ),
+            ),
+      ]);
+
   void dispose() {
     for (final painter in _textPainters.values) {
       painter.dispose();
     }
     _textPainters.clear();
+    for (final cluster in _clusters) {
+      cluster.labelPainter.dispose();
+    }
+    _clusters = const [];
   }
 
   List<AtlasMapLabel> _layoutLabels(

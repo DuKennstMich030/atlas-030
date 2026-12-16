@@ -2,6 +2,8 @@ import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/models/atlas_safehouse.dart';
 import 'package:flutter/material.dart';
 
+import '../../config/app_config.dart';
+
 enum AtlasMapPointKind { pin, safehouse }
 enum AtlasMapLabelKind { place, district, water }
 
@@ -53,6 +55,63 @@ class AtlasMapLabel {
   final TextPainter textPainter;
 }
 
+class AtlasWorldCoordinate {
+  const AtlasWorldCoordinate({
+    required this.eastMeters,
+    required this.northMeters,
+  });
+
+  final double eastMeters;
+  final double northMeters;
+
+  int get x => eastMeters.round();
+  int get y => northMeters.round();
+  String get formatted => '$x, $y';
+
+  Offset toNormalized() => Offset(
+        eastMeters / (AppConfig.mapWidthKm * 1000) + .5,
+        .5 - northMeters / (AppConfig.mapHeightKm * 1000),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AtlasWorldCoordinate && x == other.x && y == other.y;
+
+  @override
+  int get hashCode => Object.hash(x, y);
+}
+
+class AtlasMapCluster {
+  const AtlasMapCluster({
+    required this.points,
+    required this.x,
+    required this.y,
+    required this.category,
+    required this.labelPainter,
+  });
+
+  final List<AtlasMapPoint> points;
+  final double x;
+  final double y;
+  final String category;
+  final TextPainter labelPainter;
+  int get count => points.length;
+}
+
+class AtlasMapGridLabel {
+  const AtlasMapGridLabel({
+    required this.text,
+    required this.x,
+    required this.y,
+    required this.textPainter,
+  });
+
+  final String text;
+  final double x;
+  final double y;
+  final TextPainter textPainter;
+}
+
 class AtlasMapHit {
   const AtlasMapHit({
     required this.index,
@@ -61,6 +120,65 @@ class AtlasMapHit {
 
   final int index;
   final double distanceSquared;
+}
+
+int atlasMapZoomBucket(double scale) => scale < 1.6 ? 0 : scale < 3 ? 1 : 2;
+
+AtlasWorldCoordinate projectAtlasWorldCoordinate(Offset normalized) =>
+    AtlasWorldCoordinate(
+      eastMeters: (normalized.dx.clamp(0.0, 1.0).toDouble() - .5) *
+          AppConfig.mapWidthKm *
+          1000,
+      northMeters: (.5 - normalized.dy.clamp(0.0, 1.0).toDouble()) *
+          AppConfig.mapHeightKm *
+          1000,
+    );
+
+List<AtlasMapCluster> clusterAtlasMapPoints(
+  List<AtlasMapPoint> points, {
+  required int zoomBucket,
+}) {
+  if (zoomBucket != 0) return const [];
+  final bins = <(int, int), List<AtlasMapPoint>>{};
+  for (final point in points) {
+    if (point.kind != AtlasMapPointKind.pin) continue;
+    final key = ((point.x / .075).floor(), (point.y / .075).floor());
+    (bins[key] ??= []).add(point);
+  }
+  final clusters = <AtlasMapCluster>[];
+  for (final group in bins.values) {
+    if (group.length < 2) continue;
+    final x = group.map((point) => point.x).reduce((a, b) => a + b) / group.length;
+    final y = group.map((point) => point.y).reduce((a, b) => a + b) / group.length;
+    final categories = <String, int>{};
+    for (final point in group) {
+      categories.update(point.category, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final category = categories.entries.reduce(
+      (first, second) => first.value >= second.value ? first : second,
+    ).key;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '${group.length}',
+        style: const TextStyle(
+          color: Color(0xFF07111D),
+          fontSize: 11,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    clusters.add(
+      AtlasMapCluster(
+        points: List.unmodifiable(group),
+        x: x,
+        y: y,
+        category: category,
+        labelPainter: painter,
+      ),
+    );
+  }
+  return List.unmodifiable(clusters);
 }
 
 AtlasMapPoint projectAtlasPin(
@@ -128,6 +246,31 @@ bool isAtlasMapHitWithinTouchTarget(
   final safeScale = scale.clamp(0.85, 6).toDouble();
   final mapSpaceRadius = radius / safeScale;
   return hit.distanceSquared <= mapSpaceRadius * mapSpaceRadius;
+}
+
+AtlasMapCluster? nearestAtlasMapCluster(
+  List<AtlasMapCluster> clusters,
+  Offset position,
+  Size size, {
+  required double scale,
+  double radius = 44,
+}) {
+  final safeScale = scale.clamp(.85, 6).toDouble();
+  final radiusSquared = (radius / safeScale) * (radius / safeScale);
+  AtlasMapCluster? nearest;
+  var nearestDistanceSquared = double.infinity;
+  for (final cluster in clusters) {
+    final center = Offset(cluster.x * size.width, cluster.y * size.height);
+    final dx = center.dx - position.dx;
+    final dy = center.dy - position.dy;
+    final distanceSquared = dx * dx + dy * dy;
+    if (distanceSquared <= radiusSquared &&
+        distanceSquared < nearestDistanceSquared) {
+      nearest = cluster;
+      nearestDistanceSquared = distanceSquared;
+    }
+  }
+  return nearest;
 }
 
 List<int> suppressAtlasLabelCollisions(
