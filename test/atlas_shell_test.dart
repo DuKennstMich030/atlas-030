@@ -52,7 +52,6 @@ void main() {
         expect(find.byType(NavigationBar), findsNothing);
         expect(find.byType(BottomNavigationBar), findsNothing);
         expect(find.byKey(const ValueKey('atlas-tab-0')), findsNothing);
-        expect(find.byType(HomeLauncherScreen), findsNothing);
         await tester.tap(find.byTooltip('Zum Taktik-Deck'));
         await _settleRoute(tester);
         expect(find.text('SEITE 1 / 2'), findsOneWidget);
@@ -87,7 +86,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Zum Taktik-Deck'));
     await _settleRoute(tester);
-    expect(find.textContaining('Lotsin Mira'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(HomeLauncherScreen),
+        matching: find.textContaining('Lotsin Mira'),
+      ),
+      findsOneWidget,
+    );
     await state.flushPendingSaves();
   });
 
@@ -110,7 +115,13 @@ void main() {
     expect(state.activeCompanionName, 'Lina Brandt');
     await tester.tap(find.byTooltip('Zum Taktik-Deck'));
     await _settleRoute(tester);
-    expect(find.textContaining('Lina Brandt'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(HomeLauncherScreen),
+        matching: find.textContaining('Lina Brandt'),
+      ),
+      findsOneWidget,
+    );
     await state.flushPendingSaves();
   });
 

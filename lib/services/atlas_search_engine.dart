@@ -367,8 +367,7 @@ class AtlasSearchEngine {
               (word) => words.any(
                 (candidate) =>
                     candidate == word ||
-                    candidate.contains(word) ||
-                    word.contains(candidate),
+                    candidate.contains(word),
               ),
             );
       })) {

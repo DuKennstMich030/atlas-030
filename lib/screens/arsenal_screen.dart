@@ -48,9 +48,9 @@ class ArsenalScreen extends StatelessWidget {
               isActive: state.activeCompanionId == character.id,
               onSelect: locked
                   ? null
-                  : () async {
-                      await HapticFeedback.selectionClick();
+                  : () {
                       state.setActiveCompanion(character.id);
+                      HapticFeedback.selectionClick();
                     },
               mapAction: mapAction(character.linkedPinId),
             ),
