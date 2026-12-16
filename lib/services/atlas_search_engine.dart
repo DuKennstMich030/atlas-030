@@ -160,6 +160,116 @@ class AtlasSearchEngine {
           ]),
           item: contract,
         )));
+    entries.addAll(catalog.characters.map((character) => AtlasSearchEntry(
+          id: character.id,
+          kind: 'character',
+          title: character.name,
+          chapterMin: character.chapterMin,
+          searchableText: _join([
+            character.id,
+            character.name,
+            character.faction,
+            character.district,
+            character.role,
+            character.bio,
+          ]),
+          item: character,
+        )));
+    entries.addAll(catalog.worldEntries.map((entry) => AtlasSearchEntry(
+          id: entry.id,
+          kind: entry.domain,
+          title: entry.name,
+          chapterMin: entry.chapterMin,
+          searchableText: _join([
+            entry.id,
+            entry.domain,
+            entry.name,
+            entry.district,
+            entry.category,
+            entry.summary,
+            entry.statA,
+            entry.statB,
+          ]),
+          item: entry,
+        )));
+    entries.addAll(catalog.trophies.map((trophy) => AtlasSearchEntry(
+          id: trophy.id,
+          kind: 'trophy',
+          title: trophy.title,
+          chapterMin: trophy.chapterMin,
+          searchableText: _join([
+            trophy.id,
+            trophy.title,
+            trophy.tier,
+            trophy.description,
+            if (trophy.missable) 'missbar verpassbar',
+          ]),
+          item: trophy,
+        )));
+    entries.addAll(catalog.collectibleSets.map((set) => AtlasSearchEntry(
+          id: set.id,
+          kind: 'collectible',
+          title: set.title,
+          chapterMin: set.chapterMin,
+          searchableText: _join([set.id, set.title, set.district, 'sammelset']),
+          item: set,
+        )));
+    entries.addAll(catalog.wildlife.map((item) => AtlasSearchEntry(
+          id: item.id,
+          kind: 'wildlife',
+          title: item.species,
+          chapterMin: item.chapterMin,
+          searchableText: _join([
+            item.id,
+            item.species,
+            item.habitat,
+            item.district,
+            item.rarity,
+          ]),
+          item: item,
+        )));
+    entries.addAll(catalog.guide.secrets.map((secret) => AtlasSearchEntry(
+          id: secret.id,
+          kind: 'secret',
+          title: secret.title,
+          chapterMin: secret.chapterMin,
+          searchableText: _join([
+            secret.id,
+            secret.title,
+            secret.district,
+            secret.timeWindow,
+            secret.walkthrough,
+            if (secret.missable) 'missbar verpassbar',
+          ]),
+          item: secret,
+        )));
+    entries.addAll(catalog.guide.districtGuides.map((guide) => AtlasSearchEntry(
+          id: 'district-${guide.district}',
+          kind: 'district_guide',
+          title: guide.district,
+          chapterMin: 1,
+          searchableText: _join([
+            guide.district,
+            guide.tagline,
+            guide.tacticalTip,
+            ...guide.highlights,
+          ]),
+          item: guide,
+        )));
+    entries.addAll(catalog.guide.storyEndings.map((ending) => AtlasSearchEntry(
+          id: ending.id,
+          kind: 'story_ending',
+          title: ending.title,
+          chapterMin: ending.spoilerLevel,
+          searchableText: _join([
+            ending.id,
+            ending.code,
+            ending.title,
+            ending.unlockCondition,
+            ending.summary,
+          ]),
+          item: ending,
+        )));
     return AtlasSearchIndex(entries);
   }
 

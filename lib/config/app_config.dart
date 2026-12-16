@@ -22,6 +22,11 @@ class AppConfig {
   static const gearCatalogAsset = 'assets/data/gear.json';
   static const safehousesCatalogAsset = 'assets/data/safehouses.json';
   static const contractsCatalogAsset = 'assets/data/contracts.json';
+  static const charactersCatalogAsset = 'assets/data/characters.json';
+  static const worldCatalogAsset = 'assets/data/codex_world.json';
+  static const trophiesCatalogAsset = 'assets/data/trophies.json';
+  static const collectiblesCatalogAsset = 'assets/data/collectible_sets.json';
+  static const guideCatalogAsset = 'assets/data/guide.json';
 
   static const completedPinIdsPreferenceKey = 'atlas.completed_pin_ids';
   static const completedContractIdsPreferenceKey =
@@ -38,4 +43,9 @@ class AppConfig {
   static const weatherEffectPreferenceKey = 'atlas.weather_effect';
   static const avatarEmblemPreferenceKey = 'atlas.avatar_emblem';
   static const sessionEndEpochMsPreferenceKey = 'atlas.session_end_epoch_ms';
+  static const activeCompanionIdPreferenceKey = 'atlas.active_companion_id';
+  static const completedTrophyIdsPreferenceKey = 'atlas.completed_trophy_ids';
+  static const collectibleCountsPreferenceKey = 'atlas.collectible_counts';
+  static const scannedWildlifeIdsPreferenceKey = 'atlas.scanned_wildlife_ids';
+  static const spoilerShieldPreferenceKey = 'atlas.spoiler_shield';
 }

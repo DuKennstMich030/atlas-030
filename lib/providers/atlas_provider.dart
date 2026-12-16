@@ -15,6 +15,7 @@ import '../models/atlas_pin.dart';
 import '../models/atlas_progress.dart';
 import '../models/atlas_safehouse.dart';
 import '../models/atlas_vehicle.dart';
+import '../models/atlas_world_catalog.dart';
 import '../services/atlas_repository.dart';
 import '../services/atlas_search_engine.dart';
 import '../services/atlas_world_settings.dart';
@@ -27,6 +28,7 @@ export '../models/atlas_pin.dart';
 export '../models/atlas_progress.dart';
 export '../models/atlas_safehouse.dart';
 export '../models/atlas_vehicle.dart';
+export '../models/atlas_world_catalog.dart';
 
 final atlasStateProvider = ChangeNotifierProvider<AtlasState>(
   create: (_) {
@@ -57,9 +59,22 @@ class AtlasState extends ChangeNotifier {
   List<AtlasGear> _gear = const [];
   List<AtlasSafehouse> _safehouses = const [];
   List<AtlasContract> _contracts = const [];
+  List<AtlasCharacter> _characters = const [];
+  List<AtlasWorldEntry> _worldEntries = const [];
+  List<AtlasTrophy> _trophies = const [];
+  List<AtlasCollectibleSet> _collectibleSets = const [];
+  List<AtlasWildlife> _wildlife = const [];
+  AtlasGuideCatalog _guide = AtlasGuideCatalog(
+    secrets: const [],
+    districtGuides: const [],
+    storyEndings: const [],
+  );
   AtlasSearchIndex? _searchIndex;
   Set<String> _completedPinIds = const {};
   Set<String> _completedContractIds = const {};
+  Set<String> _completedTrophyIds = const {};
+  Set<String> _scannedWildlifeIds = const {};
+  Map<String, int> _collectibleCounts = const {};
   List<String> _routePinIds = const [];
   String? _activeVehicleId;
   String? _activeSafehouseId;
@@ -73,6 +88,8 @@ class AtlasState extends ChangeNotifier {
   int _activeChapter = _defaultChapter;
   String _playerName = _defaultPlayerName;
   String _activeCompanionName = _defaultCompanionName;
+  String? _activeCompanionId;
+  bool _spoilerShieldEnabled = true;
   bool _movingScenes = true;
   String _worldTheme = atlasWorldThemes.first;
   String _weatherEffect = atlasWeatherEffects.first;
@@ -92,9 +109,19 @@ class AtlasState extends ChangeNotifier {
   List<AtlasGear> get gear => _gear;
   List<AtlasSafehouse> get safehouses => _safehouses;
   List<AtlasContract> get contracts => _contracts;
+  List<AtlasCharacter> get characters => _characters;
+  List<AtlasWorldEntry> get worldEntries => _worldEntries;
+  List<AtlasTrophy> get trophies => _trophies;
+  List<AtlasCollectibleSet> get collectibleSets => _collectibleSets;
+  List<AtlasWildlife> get wildlife => _wildlife;
+  AtlasGuideCatalog get guide => _guide;
   Set<String> get completedPinIds => Set.unmodifiable(_completedPinIds);
   Set<String> get completedContractIds =>
       Set.unmodifiable(_completedContractIds);
+  Set<String> get completedTrophyIds => Set.unmodifiable(_completedTrophyIds);
+  Set<String> get scannedWildlifeIds => Set.unmodifiable(_scannedWildlifeIds);
+  Map<String, int> get collectibleCounts =>
+      Map.unmodifiable(_collectibleCounts);
   List<String> get routePinIds => List.unmodifiable(_routePinIds);
   AtlasPin? get selectedPin => _selectedPin;
   String? get categoryFilter => _categoryFilter;
@@ -103,6 +130,8 @@ class AtlasState extends ChangeNotifier {
   int get activeChapter => _activeChapter;
   String get playerName => _playerName;
   String get activeCompanionName => _activeCompanionName;
+  String? get activeCompanionId => _activeCompanionId;
+  bool get spoilerShieldEnabled => _spoilerShieldEnabled;
   bool get movingScenes => _movingScenes;
   String get worldTheme => _worldTheme;
   String get weatherEffect => _weatherEffect;
@@ -188,6 +217,46 @@ class AtlasState extends ChangeNotifier {
         totalContracts: _contracts.length,
       );
 
+  double get weightedCompletionFraction {
+    final trophyWeight =
+        _trophies.fold<int>(0, (total, trophy) => total + trophy.weight);
+    final setWeight =
+        _collectibleSets.fold<int>(0, (total, set) => total + set.targetCount);
+    final totalWeight =
+        _pins.length + _contracts.length + trophyWeight + setWeight;
+    if (totalWeight == 0) return 0;
+    final earnedTrophyWeight = _trophies
+        .where((trophy) => _completedTrophyIds.contains(trophy.id))
+        .fold<int>(0, (total, trophy) => total + trophy.weight);
+    final earnedSetCount = _collectibleSets.fold<int>(
+      0,
+      (total, set) =>
+          total +
+          (_collectibleCounts[set.id] ?? 0)
+              .clamp(0, set.targetCount)
+              .toInt(),
+    );
+    return (_completedPinIds.length +
+            _completedContractIds.length +
+            earnedTrophyWeight +
+            earnedSetCount) /
+        totalWeight;
+  }
+
+  List<AtlasTrophy> get openMissableTrophies => _trophies
+      .where((item) =>
+          item.missable &&
+          item.chapterMin <= _activeChapter &&
+          !_completedTrophyIds.contains(item.id))
+      .toList(growable: false);
+
+  List<AtlasGuideSecret> get openMissableSecrets => _guide.secrets
+      .where((item) =>
+          item.missable &&
+          item.chapterMin <= _activeChapter &&
+          !_completedPinIds.contains(item.linkedPinId))
+      .toList(growable: false);
+
   AtlasCatalogSearchResult get catalogSearchResult => _searchEngine.searchAll(
         index: _searchIndex ?? AtlasSearchIndex(const []),
         query: _query,
@@ -226,6 +295,12 @@ class AtlasState extends ChangeNotifier {
       _gear = catalog.gear;
       _safehouses = catalog.safehouses;
       _contracts = catalog.contracts;
+      _characters = catalog.characters;
+      _worldEntries = catalog.worldEntries;
+      _trophies = catalog.trophies;
+      _collectibleSets = catalog.collectibleSets;
+      _wildlife = catalog.wildlife;
+      _guide = catalog.guide;
       _searchIndex = _searchEngine.buildIndex(catalog);
       await _loadPreferences();
     } catch (error) {
@@ -251,6 +326,10 @@ class AtlasState extends ChangeNotifier {
       _storageWritable = true;
       final validPinIds = _pins.map((pin) => pin.id).toSet();
       final validContractIds = _contracts.map((contract) => contract.id).toSet();
+      final validTrophyIds = _trophies.map((trophy) => trophy.id).toSet();
+      final validWildlifeIds = _wildlife.map((item) => item.id).toSet();
+      final validCollectibleIds =
+          _collectibleSets.map((set) => set.id).toSet();
 
       _completedPinIds = (preferences.getStringList(
                 AppConfig.completedPinIdsPreferenceKey,
@@ -264,6 +343,41 @@ class AtlasState extends ChangeNotifier {
               const <String>[])
           .where(validContractIds.contains)
           .toSet();
+      _completedTrophyIds = (preferences.getStringList(
+                AppConfig.completedTrophyIdsPreferenceKey,
+              ) ??
+              const <String>[])
+          .where(validTrophyIds.contains)
+          .toSet();
+      _scannedWildlifeIds = (preferences.getStringList(
+                AppConfig.scannedWildlifeIdsPreferenceKey,
+              ) ??
+              const <String>[])
+          .where(validWildlifeIds.contains)
+          .toSet();
+      final rawCounts =
+          preferences.getString(AppConfig.collectibleCountsPreferenceKey);
+      _collectibleCounts = const {};
+      if (rawCounts != null) {
+        final decodedCounts = jsonDecode(rawCounts);
+        if (decodedCounts is! Map) {
+          throw const FormatException('Stored collectible counts are invalid.');
+        }
+        _collectibleCounts = Map.unmodifiable({
+          for (final entry in decodedCounts.entries)
+            if (entry.key is String &&
+                validCollectibleIds.contains(entry.key) &&
+                entry.value is int)
+              entry.key as String: (entry.value as int)
+                  .clamp(
+                    0,
+                    _collectibleSets
+                        .firstWhere((set) => set.id == entry.key)
+                        .targetCount,
+                  )
+                  .toInt(),
+        });
+      }
 
       final requestedChapter =
           preferences.getInt(AppConfig.activeChapterPreferenceKey) ?? _defaultChapter;
@@ -279,6 +393,18 @@ class AtlasState extends ChangeNotifier {
         preferences.getString(AppConfig.activeCompanionNamePreferenceKey),
         fallback: _defaultCompanionName,
       );
+      final companionId =
+          preferences.getString(AppConfig.activeCompanionIdPreferenceKey);
+      _activeCompanionId = _characters.any((item) => item.id == companionId)
+          ? companionId
+          : null;
+      if (_activeCompanionId != null) {
+        _activeCompanionName = _characters
+            .firstWhere((item) => item.id == _activeCompanionId)
+            .name;
+      }
+      _spoilerShieldEnabled =
+          preferences.getBool(AppConfig.spoilerShieldPreferenceKey) ?? true;
       _movingScenes = preferences.getBool(AppConfig.movingScenesPreferenceKey) ?? true;
       _worldTheme = _validChoice(
         preferences.getString(AppConfig.worldThemePreferenceKey),
@@ -357,8 +483,69 @@ class AtlasState extends ChangeNotifier {
 
   void setActiveCompanionName(String value) {
     final next = _validPlayerName(value, fallback: _defaultCompanionName);
-    if (_activeCompanionName == next) return;
+    if (_activeCompanionName == next && _activeCompanionId == null) return;
+    _activeCompanionId = null;
     _activeCompanionName = next;
+    _persist();
+    notifyListeners();
+  }
+
+  bool setActiveCompanion(String id) {
+    final companion = _findById(_characters, id);
+    if (companion == null || companion.chapterMin > _activeChapter) return false;
+    _activeCompanionId = companion.id;
+    _activeCompanionName = companion.name;
+    _persist();
+    notifyListeners();
+    return true;
+  }
+
+  void setSpoilerShieldEnabled(bool value) {
+    if (_spoilerShieldEnabled == value) return;
+    _spoilerShieldEnabled = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void focusPin(String id) {
+    final pin = _findById(_pins, id);
+    if (pin == null) return;
+    _query = '';
+    _categoryFilter = null;
+    _districtFilter = null;
+    if (pin.chapterMin > _activeChapter) _activeChapter = pin.chapterMin;
+    _selectedPin = pin;
+    _refreshSelection();
+    _persist();
+    notifyListeners();
+  }
+
+  void toggleTrophyCompleted(String id) {
+    final trophy = _findById(_trophies, id);
+    if (trophy == null || trophy.chapterMin > _activeChapter) return;
+    final updated = Set<String>.from(_completedTrophyIds);
+    if (!updated.add(id)) updated.remove(id);
+    _completedTrophyIds = Set.unmodifiable(updated);
+    _persist();
+    notifyListeners();
+  }
+
+  void setCollectibleCount(String id, int count) {
+    final set = _findById(_collectibleSets, id);
+    if (set == null || set.chapterMin > _activeChapter) return;
+    final next = count.clamp(0, set.targetCount).toInt();
+    if ((_collectibleCounts[id] ?? 0) == next) return;
+    _collectibleCounts = Map.unmodifiable({..._collectibleCounts, id: next});
+    _persist();
+    notifyListeners();
+  }
+
+  void toggleWildlifeScanned(String id) {
+    final item = _findById(_wildlife, id);
+    if (item == null || item.chapterMin > _activeChapter) return;
+    final updated = Set<String>.from(_scannedWildlifeIds);
+    if (!updated.add(id)) updated.remove(id);
+    _scannedWildlifeIds = Set.unmodifiable(updated);
     _persist();
     notifyListeners();
   }
@@ -521,6 +708,11 @@ class AtlasState extends ChangeNotifier {
       'routePinIds': _routePinIds,
       'playerName': _playerName,
       'activeCompanionName': _activeCompanionName,
+      'activeCompanionId': _activeCompanionId,
+      'completedTrophyIds': (_completedTrophyIds.toList()..sort()),
+      'collectibleCounts': _collectibleCounts,
+      'scannedWildlifeIds': (_scannedWildlifeIds.toList()..sort()),
+      'spoilerShieldEnabled': _spoilerShieldEnabled,
       'movingScenes': _movingScenes,
       'worldTheme': _worldTheme,
       'weatherEffect': _weatherEffect,
@@ -552,6 +744,11 @@ class AtlasState extends ChangeNotifier {
       'weatherEffect',
       'avatarEmblem',
       'sessionEndEpochMs',
+      'activeCompanionId',
+      'completedTrophyIds',
+      'collectibleCounts',
+      'scannedWildlifeIds',
+      'spoilerShieldEnabled',
     };
     if (backup.keys.toSet().difference({...requiredKeys, ...optionalKeys}).isNotEmpty ||
         requiredKeys.difference(backup.keys.toSet()).isNotEmpty) {
@@ -574,10 +771,28 @@ class AtlasState extends ChangeNotifier {
     final routeList = _readIdList(backup, 'routePinIds');
     final validPinIds = _pins.map((pin) => pin.id).toSet();
     final validContractIds = _contracts.map((contract) => contract.id).toSet();
+    final validTrophyIds = _trophies.map((trophy) => trophy.id).toSet();
+    final validWildlifeIds = _wildlife.map((item) => item.id).toSet();
+    final validSetById = {
+      for (final set in _collectibleSets) set.id: set,
+    };
     if (!validPinIds.containsAll(completedPinList) ||
         !validContractIds.containsAll(completedContractList)) {
       throw const FormatException('Backup contains unknown completion ids.');
     }
+    final completedTrophyList = backup.containsKey('completedTrophyIds')
+        ? _readIdList(backup, 'completedTrophyIds')
+        : _completedTrophyIds.toList();
+    final scannedWildlifeList = backup.containsKey('scannedWildlifeIds')
+        ? _readIdList(backup, 'scannedWildlifeIds')
+        : _scannedWildlifeIds.toList();
+    if (!validTrophyIds.containsAll(completedTrophyList) ||
+        !validWildlifeIds.containsAll(scannedWildlifeList)) {
+      throw const FormatException('Backup contains unknown tracker ids.');
+    }
+    final importedCounts = backup.containsKey('collectibleCounts')
+        ? _validatedCollectibleCounts(backup['collectibleCounts'], validSetById)
+        : Map<String, int>.from(_collectibleCounts);
     if (routeList.length > AppConfig.maxRouteStops ||
         !validPinIds.containsAll(routeList) ||
         routeList.any((id) => _findById(_pins, id)!.chapterMin > activeChapterValue)) {
@@ -603,6 +818,22 @@ class AtlasState extends ChangeNotifier {
     final importedCompanion = backup.containsKey('activeCompanionName')
         ? _validatedBackupName(backup['activeCompanionName'], key: 'activeCompanionName')
         : _activeCompanionName;
+    final importedCompanionId =
+        backup.containsKey('activeCompanionId')
+            ? _optionalString(backup['activeCompanionId'])
+            : _activeCompanionId;
+    if (importedCompanionId != null &&
+        !_characters.any((item) =>
+            item.id == importedCompanionId &&
+            item.chapterMin <= importedChapter)) {
+      throw const FormatException('Backup companion is unknown.');
+    }
+    final importedSpoilerShield = backup.containsKey('spoilerShieldEnabled')
+        ? backup['spoilerShieldEnabled']
+        : _spoilerShieldEnabled;
+    if (importedSpoilerShield is! bool) {
+      throw const FormatException('Backup spoilerShieldEnabled must be boolean.');
+    }
     final importedMotion = backup.containsKey('movingScenes')
         ? backup['movingScenes']
         : _movingScenes;
@@ -638,6 +869,16 @@ class AtlasState extends ChangeNotifier {
     _activeSafehouseId = importedValidSafehouse;
     _playerName = importedName;
     _activeCompanionName = importedCompanion;
+    _activeCompanionId = importedCompanionId;
+    if (importedCompanionId != null) {
+      _activeCompanionName = _characters
+          .firstWhere((item) => item.id == importedCompanionId)
+          .name;
+    }
+    _completedTrophyIds = Set.unmodifiable(completedTrophyList);
+    _collectibleCounts = Map.unmodifiable(importedCounts);
+    _scannedWildlifeIds = Set.unmodifiable(scannedWildlifeList);
+    _spoilerShieldEnabled = importedSpoilerShield;
     _movingScenes = importedMotion;
     _worldTheme = importedTheme;
     _weatherEffect = importedWeather;
@@ -719,6 +960,14 @@ class AtlasState extends ChangeNotifier {
         AtlasGear item => item.id,
         AtlasSafehouse item => item.id,
         AtlasContract item => item.id,
+        AtlasCharacter item => item.id,
+        AtlasWorldEntry item => item.id,
+        AtlasTrophy item => item.id,
+        AtlasCollectibleSet item => item.id,
+        AtlasWildlife item => item.id,
+        AtlasGuideSecret item => item.id,
+        AtlasDistrictGuide item => item.district,
+        AtlasStoryEnding item => item.id,
         _ => null,
       };
       if (valueId == id) return value;
@@ -775,6 +1024,25 @@ class AtlasState extends ChangeNotifier {
     return value;
   }
 
+  static Map<String, int> _validatedCollectibleCounts(
+    Object? value,
+    Map<String, AtlasCollectibleSet> validSets,
+  ) {
+    if (value is! Map) {
+      throw const FormatException('Backup collectibleCounts must be an object.');
+    }
+    final result = <String, int>{};
+    for (final entry in value.entries) {
+      final set = validSets[entry.key];
+      if (set == null || entry.value is! int) {
+        throw const FormatException('Backup collectible count is invalid.');
+      }
+      result[set.id] =
+          (entry.value as int).clamp(0, set.targetCount).toInt();
+    }
+    return result;
+  }
+
   static List<String> _readIdList(Map<String, Object?> data, String key) {
     final value = data[key];
     if (value is! List || value.any((element) => element is! String)) {
@@ -808,6 +1076,11 @@ class AtlasState extends ChangeNotifier {
     final weatherEffect = _weatherEffect;
     final avatarEmblem = _avatarEmblem;
     final sessionEndEpochMs = _sessionEndEpochMs;
+    final companionId = _activeCompanionId;
+    final completedTrophies = _completedTrophyIds.toList()..sort();
+    final collectibleCounts = jsonEncode(_collectibleCounts);
+    final scannedWildlife = _scannedWildlifeIds.toList()..sort();
+    final spoilerShieldEnabled = _spoilerShieldEnabled;
     _saveQueue = _saveQueue
         .then((_) async {
           final preferences = await _preferencesLoader();
@@ -839,6 +1112,27 @@ class AtlasState extends ChangeNotifier {
             playerName,
           );
           await preferences.setString(AppConfig.activeCompanionNamePreferenceKey, companionName);
+          await _setOrRemove(
+            preferences,
+            AppConfig.activeCompanionIdPreferenceKey,
+            companionId,
+          );
+          await preferences.setStringList(
+            AppConfig.completedTrophyIdsPreferenceKey,
+            completedTrophies,
+          );
+          await preferences.setString(
+            AppConfig.collectibleCountsPreferenceKey,
+            collectibleCounts,
+          );
+          await preferences.setStringList(
+            AppConfig.scannedWildlifeIdsPreferenceKey,
+            scannedWildlife,
+          );
+          await preferences.setBool(
+            AppConfig.spoilerShieldPreferenceKey,
+            spoilerShieldEnabled,
+          );
           await preferences.setBool(AppConfig.movingScenesPreferenceKey, movingScenes);
           await preferences.setString(
             AppConfig.worldThemePreferenceKey,

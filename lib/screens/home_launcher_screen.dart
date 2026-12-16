@@ -256,7 +256,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                             _TileData('Karte', LauncherGlyph.map, 1, _themeAccent(state.worldTheme)),
                             const _TileData('Codex', LauncherGlyph.book, 3, Color(0xFFFFB74D)),
                             const _TileData('Fortschritt', LauncherGlyph.progress, 2, Color(0xFF69F0AE)),
-                            const _TileData('Tresor-Codes', LauncherGlyph.key, 3, Color(0xFFFF8A65), section: 2),
+                            const _TileData('Tresor-Codes', LauncherGlyph.key, 3, Color(0xFFFF8A65), section: 8),
                             const _TileData('Führer', LauncherGlyph.compass, -1, Color(0xFF80D8FF)),
                             const _TileData('Sitzung', LauncherGlyph.clock, 5, Color(0xFFEA80FC), isNew: true),
                             const _TileData('Themen', LauncherGlyph.palette, 6, Color(0xFFFFD54F)),
@@ -329,7 +329,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
   ) {
     switch (tile.route) {
       case -1:
-        _showGuide(context, state);
+        widget.onOpen(7);
         break;
       case -3:
         _showStoryShield(context, state);
@@ -378,16 +378,41 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         widget.onOpen(2);
         break;
       case 'vehicle':
-        widget.onOpen(3, arsenalSection: 0, targetId: entry.id);
-        break;
-      case 'gear':
-        widget.onOpen(3, arsenalSection: 1, targetId: entry.id);
-        break;
-      case 'code':
         widget.onOpen(3, arsenalSection: 2, targetId: entry.id);
         break;
-      case 'safehouse':
+      case 'gear':
         widget.onOpen(3, arsenalSection: 3, targetId: entry.id);
+        break;
+      case 'code':
+        widget.onOpen(3, arsenalSection: 8, targetId: entry.id);
+        break;
+      case 'safehouse':
+        widget.onOpen(3, arsenalSection: 6, targetId: entry.id);
+        break;
+      case 'character':
+        widget.onOpen(3, arsenalSection: 0, targetId: entry.id);
+        break;
+      case 'faction':
+        widget.onOpen(3, arsenalSection: 4, targetId: entry.id);
+        break;
+      case 'business':
+        widget.onOpen(3, arsenalSection: 5, targetId: entry.id);
+        break;
+      case 'property':
+        widget.onOpen(3, arsenalSection: 6, targetId: entry.id);
+        break;
+      case 'radio':
+        widget.onOpen(3, arsenalSection: 7, targetId: entry.id);
+        break;
+      case 'secret':
+      case 'district_guide':
+      case 'story_ending':
+        widget.onOpen(7);
+        break;
+      case 'trophy':
+      case 'collectible':
+      case 'wildlife':
+        widget.onOpen(2);
         break;
     }
   }
@@ -499,44 +524,6 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
             );
           },
       );
-
-  Future<void> _showGuide(BuildContext context, AtlasState state) {
-    final guidePin = state.nextRoutePin;
-    return showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: AtlasColors.background,
-        builder: (context) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('FÜHRER', style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                const Text('Orientierung für deine Erkundung an der Küste.'),
-                const SizedBox(height: 12),
-                Text(
-                  guidePin == null
-                      ? 'Alle freigeschalteten Orte sind markiert.'
-                      : '${guidePin.title} · ${guidePin.tip}',
-                ),
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    state.setQuery('');
-                    widget.onOpen(1);
-                  },
-                  icon: const Icon(Icons.map_outlined),
-                  label: const Text('Karte öffnen'),
-                ),
-              ],
-            ),
-          ),
-        ),
-    );
-  }
 
   Future<void> _showAbout(BuildContext context, {bool imprint = false}) =>
       showDialog<void>(

@@ -2,6 +2,7 @@ import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/main.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/home_launcher_screen.dart';
+import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/widgets/launcher_app_icon.dart';
 import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
@@ -87,6 +88,108 @@ void main() {
     await tester.tap(find.byTooltip('Zum Taktik-Deck'));
     await _settleRoute(tester);
     expect(find.textContaining('Lotsin Mira'), findsOneWidget);
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('Codex companion selection updates the launcher HUD immediately',
+      (tester) async {
+    _useHandheldViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Codex'));
+    await _settleRoute(tester);
+    await tester
+        .ensureVisible(find.text('Als Begleiter auf Home wählen').first);
+    await tester.tap(find.text('Als Begleiter auf Home wählen').first);
+    await tester.pump();
+
+    expect(state.activeCompanionId, 'char_001');
+    expect(state.activeCompanionName, 'Lina Brandt');
+    await tester.tap(find.byTooltip('Zum Taktik-Deck'));
+    await _settleRoute(tester);
+    expect(find.textContaining('Lina Brandt'), findsOneWidget);
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('Codex map action opens the map focused on its linked pin',
+      (tester) async {
+    _useHandheldViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Codex'));
+    await _settleRoute(tester);
+    await tester.tap(find.text('Orte'));
+    await _settleRoute(tester);
+    final mapAction = find.text('Auf der Karte zeigen').first;
+    await tester.ensureVisible(mapAction);
+    await tester.tap(mapAction);
+    await _settleRoute(tester);
+
+    expect(find.byType(AtlasMapScreen), findsOneWidget);
+    expect(state.selectedPin?.id, 'p01');
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('guide lists five endings and shields locked summaries',
+      (tester) async {
+    _useHandheldViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    state.setActiveChapter(1);
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Führer'));
+    await _settleRoute(tester);
+    await tester.tap(find.text('Story-Enden'));
+    await _settleRoute(tester);
+    expect(find.textContaining('Gemeinsamer Kurs'), findsOneWidget);
+    expect(
+      find.textContaining('Die Nachbarschaften teilen Karten'),
+      findsNothing,
+    );
+    await tester.tap(find.byTooltip('Spoiler-Schutz ausschalten'));
+    await tester.pump();
+    expect(
+      find.textContaining('Die Nachbarschaften teilen Karten'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.textContaining('Neue Gezeitenkarte'),
+      350,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.textContaining('Neue Gezeitenkarte'), findsOneWidget);
+    await state.flushPendingSaves();
+  });
+
+  testWidgets('collectible set counter updates through plus and minus',
+      (tester) async {
+    _useHandheldViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Fortschritt'));
+    await _settleRoute(tester);
+    expect(find.text('Verpassbares noch offen'), findsOneWidget);
+    await tester.tap(find.text('Sammelsets'));
+    await _settleRoute(tester);
+    expect(find.textContaining('0 / 12'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sammelstand erhöhen').first);
+    await tester.pump();
+    expect(state.collectibleCounts['set_nord'], 1);
+    expect(find.textContaining('1 / 12'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sammelstand verringern').first);
+    await tester.pump();
+    expect(state.collectibleCounts['set_nord'], 0);
     await state.flushPendingSaves();
   });
 

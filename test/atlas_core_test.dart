@@ -186,6 +186,85 @@ void main() {
         contract.xp >= 150 && contract.xp <= 500), isTrue);
   });
 
+  test('all five world catalogs load and are indexed for search', () async {
+    final catalog = await AtlasRepository().loadCatalog();
+    expect(catalog.characters, hasLength(greaterThanOrEqualTo(24)));
+    expect(catalog.worldEntries.map((entry) => entry.domain).toSet(),
+        {'faction', 'business', 'property', 'radio'});
+    expect(catalog.trophies, hasLength(greaterThanOrEqualTo(16)));
+    expect(catalog.collectibleSets, hasLength(6));
+    expect(catalog.wildlife, hasLength(8));
+    expect(catalog.guide.secrets, hasLength(greaterThanOrEqualTo(8)));
+    expect(catalog.guide.districtGuides, hasLength(6));
+    expect(catalog.guide.storyEndings, hasLength(5));
+
+    final index = const AtlasSearchEngine().buildIndex(catalog);
+    for (final kind in [
+      'character',
+      'faction',
+      'business',
+      'property',
+      'radio',
+      'trophy',
+      'collectible',
+      'wildlife',
+      'secret',
+      'district_guide',
+      'story_ending',
+    ]) {
+      expect(index.entries.any((entry) => entry.kind == kind), isTrue,
+          reason: 'Missing search index entries for $kind');
+    }
+  });
+
+  test('weighted completion reaches 100 percent across all tracker groups',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState();
+    await state.load();
+    state.setActiveChapter(5);
+    for (final pin in state.pins) {
+      state.togglePinCompleted(pin.id);
+    }
+    for (final contract in state.contracts) {
+      state.toggleContractCompleted(contract.id);
+    }
+    for (final trophy in state.trophies) {
+      state.toggleTrophyCompleted(trophy.id);
+    }
+    for (final set in state.collectibleSets) {
+      state.setCollectibleCount(set.id, set.targetCount + 20);
+      expect(state.collectibleCounts[set.id], set.targetCount);
+    }
+    expect(state.weightedCompletionFraction, 1);
+    await state.flushPendingSaves();
+    state.dispose();
+  });
+
+  test('missable tracker respects the active chapter and saves new fields',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    state.setActiveChapter(1);
+    expect(state.openMissableTrophies, isEmpty);
+    expect(state.openMissableSecrets, isEmpty);
+    state.setActiveChapter(3);
+    expect(state.openMissableTrophies, hasLength(1));
+    expect(state.openMissableSecrets, hasLength(1));
+    expect(state.setActiveCompanion('char_test'), isTrue);
+    state.toggleTrophyCompleted('trophy_test');
+    state.setCollectibleCount('set_test', 2);
+    state.toggleWildlifeScanned('wild_test');
+    final backup = await state.exportBackup();
+    expect(backup, contains('"activeCompanionId": "char_test"'));
+    expect(backup, contains('"trophy_test"'));
+    expect(backup, contains('"set_test": 2'));
+    expect(backup, contains('"wild_test"'));
+    await state.flushPendingSaves();
+    state.dispose();
+  });
+
   test('search supports umlauts, German synonyms, token AND, and hidden count',
       () {
     const pins = [
@@ -496,7 +575,7 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: ArsenalScreen(
-              section: 0,
+              section: 2,
               onSectionChanged: (_) {},
             ),
           ),
@@ -521,7 +600,7 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: ArsenalScreen(
-              section: 1,
+              section: 3,
               onSectionChanged: (_) {},
             ),
           ),
@@ -695,6 +774,83 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 1,
       }
     ]),
+    AppConfig.charactersCatalogAsset: jsonEncode([
+      {
+        'id': 'char_test',
+        'name': 'Lotsin Test',
+        'faction': 'Küstenwacht',
+        'district': 'District A',
+        'role': 'Lotsin',
+        'bio': 'Eine kurze Testbeschreibung.',
+        'accentHex': '#42D3C5',
+        'paletteIndex': 0,
+        'chapterMin': 1,
+        'linkedPinId': 'p01',
+      }
+    ]),
+    AppConfig.worldCatalogAsset: jsonEncode([
+      {
+        'id': 'faction_test',
+        'domain': 'faction',
+        'name': 'Testgemeinschaft',
+        'district': 'District A',
+        'category': 'Gemeinschaft',
+        'summary': 'Ein Testeintrag.',
+        'statA': '6 Mitglieder',
+        'statB': 'Kapitel 1',
+        'chapterMin': 1,
+        'linkedPinId': 'p01',
+      }
+    ]),
+    AppConfig.trophiesCatalogAsset: jsonEncode([
+      {
+        'id': 'trophy_test',
+        'tier': 'Bronze',
+        'title': 'Testmeilenstein',
+        'description': 'Ein Test.',
+        'weight': 1,
+        'chapterMin': 3,
+        'missable': true,
+      }
+    ]),
+    AppConfig.collectiblesCatalogAsset: jsonEncode({
+      'sets': [
+        {
+          'id': 'set_test',
+          'title': 'Testfundstücke',
+          'district': 'District A',
+          'targetCount': 3,
+          'chapterMin': 1,
+          'linkedPinId': 'p01',
+        }
+      ],
+      'wildlife': [
+        {
+          'id': 'wild_test',
+          'species': 'Testkrabbe',
+          'habitat': 'Felsrinne',
+          'district': 'District A',
+          'rarity': 'Häufig',
+          'chapterMin': 1,
+        }
+      ],
+    }),
+    AppConfig.guideCatalogAsset: jsonEncode({
+      'secrets': [
+        {
+          'id': 'secret_test',
+          'title': 'Testgeheimnis',
+          'district': 'District A',
+          'timeWindow': 'Dämmerung',
+          'walkthrough': 'Folge dem Testpfad.',
+          'chapterMin': 3,
+          'missable': true,
+          'linkedPinId': 'p07',
+        }
+      ],
+      'district_guides': [],
+      'story_endings': [],
+    }),
   };
   return AtlasRepository(loadAsset: (path) async => assets[path]! as String);
 }

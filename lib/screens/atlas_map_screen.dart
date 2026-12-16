@@ -13,10 +13,12 @@ class AtlasMapScreen extends StatelessWidget {
     super.key,
     required this.isActive,
     this.onBackDeck,
+    this.targetPinId,
   });
 
   final bool isActive;
   final VoidCallback? onBackDeck;
+  final String? targetPinId;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +76,7 @@ class AtlasMapScreen extends StatelessWidget {
                         selectedPinId: state.selectedPin?.id,
                         radarPinIds: radarPins.map((pin) => pin.id).toSet(),
                         isActive: isActive,
+                        targetPinId: targetPinId,
                         onViewportCenterChanged: state.setViewportCenter,
                         onPinSelected: (pin) {
                           state.selectPin(pin);
@@ -128,6 +131,7 @@ class _AtlasMapCanvas extends StatefulWidget {
     required this.selectedPinId,
     required this.radarPinIds,
     required this.isActive,
+    required this.targetPinId,
     required this.onViewportCenterChanged,
     required this.onPinSelected,
     required this.onSafehouseSelected,
@@ -138,6 +142,7 @@ class _AtlasMapCanvas extends StatefulWidget {
   final String? selectedPinId;
   final Set<String> radarPinIds;
   final bool isActive;
+  final String? targetPinId;
   final void Function(double x, double y) onViewportCenterChanged;
   final ValueChanged<AtlasPin?> onPinSelected;
   final ValueChanged<String?> onSafehouseSelected;
@@ -155,6 +160,7 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
   late Animation<Matrix4> _zoomAnimation;
   double _scale = 1;
   Size _mapSize = Size.zero;
+  bool _targetApplied = false;
 
   @override
   void initState() {
@@ -195,6 +201,21 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
         _mapSize = size;
+        if (!_targetApplied && widget.targetPinId != null) {
+          final target = widget.pins.where((pin) => pin.id == widget.targetPinId);
+          if (target.isNotEmpty) {
+            _targetApplied = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _animateZoomToPoint(
+                  Offset(target.first.x, target.first.y),
+                  2.8,
+                  size,
+                );
+              }
+            });
+          }
+        }
         final labels = _geometryCache.resolveLabels(
           points,
           size,

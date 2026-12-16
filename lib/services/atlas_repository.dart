@@ -10,6 +10,7 @@ import '../models/atlas_gear.dart';
 import '../models/atlas_pin.dart';
 import '../models/atlas_safehouse.dart';
 import '../models/atlas_vehicle.dart';
+import '../models/atlas_world_catalog.dart';
 
 typedef AssetTextLoader = Future<String> Function(String assetPath);
 
@@ -22,13 +23,25 @@ class AtlasCatalog {
     required List<AtlasGear> gear,
     required List<AtlasSafehouse> safehouses,
     required List<AtlasContract> contracts,
+    required List<AtlasCharacter> characters,
+    required List<AtlasWorldEntry> worldEntries,
+    required List<AtlasTrophy> trophies,
+    required List<AtlasCollectibleSet> collectibleSets,
+    required List<AtlasWildlife> wildlife,
+    required AtlasGuideCatalog guide,
   })  : chapters = List.unmodifiable(chapters),
         pins = List.unmodifiable(pins),
         codes = List.unmodifiable(codes),
         vehicles = List.unmodifiable(vehicles),
         gear = List.unmodifiable(gear),
         safehouses = List.unmodifiable(safehouses),
-        contracts = List.unmodifiable(contracts);
+        contracts = List.unmodifiable(contracts),
+        characters = List.unmodifiable(characters),
+        worldEntries = List.unmodifiable(worldEntries),
+        trophies = List.unmodifiable(trophies),
+        collectibleSets = List.unmodifiable(collectibleSets),
+        wildlife = List.unmodifiable(wildlife),
+        guide = guide;
 
   final List<AtlasChapter> chapters;
   final List<AtlasPin> pins;
@@ -37,6 +50,12 @@ class AtlasCatalog {
   final List<AtlasGear> gear;
   final List<AtlasSafehouse> safehouses;
   final List<AtlasContract> contracts;
+  final List<AtlasCharacter> characters;
+  final List<AtlasWorldEntry> worldEntries;
+  final List<AtlasTrophy> trophies;
+  final List<AtlasCollectibleSet> collectibleSets;
+  final List<AtlasWildlife> wildlife;
+  final AtlasGuideCatalog guide;
 }
 
 class AtlasRepository {
@@ -54,6 +73,12 @@ class AtlasRepository {
       loadGear().then<Object>((items) => items),
       loadSafehouses().then<Object>((items) => items),
       loadContracts().then<Object>((items) => items),
+      loadCharacters().then<Object>((items) => items),
+      loadWorldEntries().then<Object>((items) => items),
+      loadTrophies().then<Object>((items) => items),
+      loadCollectibleSets().then<Object>((items) => items),
+      loadWildlife().then<Object>((items) => items),
+      loadGuide(),
     ]);
     return AtlasCatalog(
       chapters: loaded[0] as List<AtlasChapter>,
@@ -63,6 +88,12 @@ class AtlasRepository {
       gear: loaded[4] as List<AtlasGear>,
       safehouses: loaded[5] as List<AtlasSafehouse>,
       contracts: loaded[6] as List<AtlasContract>,
+      characters: loaded[7] as List<AtlasCharacter>,
+      worldEntries: loaded[8] as List<AtlasWorldEntry>,
+      trophies: loaded[9] as List<AtlasTrophy>,
+      collectibleSets: loaded[10] as List<AtlasCollectibleSet>,
+      wildlife: loaded[11] as List<AtlasWildlife>,
+      guide: loaded[12] as AtlasGuideCatalog,
     );
   }
 
@@ -87,6 +118,53 @@ class AtlasRepository {
   Future<List<AtlasContract>> loadContracts() =>
       _loadCatalog(AppConfig.contractsCatalogAsset, AtlasContract.fromJson);
 
+  Future<List<AtlasCharacter>> loadCharacters() =>
+      _loadCatalog(AppConfig.charactersCatalogAsset, AtlasCharacter.fromJson);
+
+  Future<List<AtlasWorldEntry>> loadWorldEntries() =>
+      _loadCatalog(AppConfig.worldCatalogAsset, AtlasWorldEntry.fromJson);
+
+  Future<List<AtlasTrophy>> loadTrophies() =>
+      _loadCatalog(AppConfig.trophiesCatalogAsset, AtlasTrophy.fromJson);
+
+  Future<List<AtlasCollectibleSet>> loadCollectibleSets() async {
+    final source = await _loadAsset(AppConfig.collectiblesCatalogAsset);
+    final decoded = jsonDecode(source);
+    if (decoded is! Map ||
+        decoded['sets'] is! List ||
+        decoded['wildlife'] is! List) {
+      throw const FormatException('Collectible catalog has an invalid shape.');
+    }
+    return _loadList(decoded['sets'] as List, AtlasCollectibleSet.fromJson,
+        AppConfig.collectiblesCatalogAsset);
+  }
+
+  Future<List<AtlasWildlife>> loadWildlife() async {
+    final source = await _loadAsset(AppConfig.collectiblesCatalogAsset);
+    final decoded = jsonDecode(source) as Map;
+    return _loadList(decoded['wildlife'] as List, AtlasWildlife.fromJson,
+        AppConfig.collectiblesCatalogAsset);
+  }
+
+  Future<AtlasGuideCatalog> loadGuide() async {
+    final source = await _loadAsset(AppConfig.guideCatalogAsset);
+    final decoded = jsonDecode(source);
+    if (decoded is! Map ||
+        decoded['secrets'] is! List ||
+        decoded['district_guides'] is! List ||
+        decoded['story_endings'] is! List) {
+      throw const FormatException('Guide catalog has an invalid shape.');
+    }
+    return AtlasGuideCatalog(
+      secrets: _loadList(decoded['secrets'] as List,
+          AtlasGuideSecret.fromJson, AppConfig.guideCatalogAsset),
+      districtGuides: _loadList(decoded['district_guides'] as List,
+          AtlasDistrictGuide.fromJson, AppConfig.guideCatalogAsset),
+      storyEndings: _loadList(decoded['story_endings'] as List,
+          AtlasStoryEnding.fromJson, AppConfig.guideCatalogAsset),
+    );
+  }
+
   Future<List<T>> _loadCatalog<T extends Object>(
     String assetPath,
     T Function(Map<String, Object?>) fromJson,
@@ -96,7 +174,14 @@ class AtlasRepository {
     if (decoded is! List) {
       throw FormatException('Catalog "$assetPath" must contain a JSON list.');
     }
+    return _loadList(decoded, fromJson, assetPath);
+  }
 
+  List<T> _loadList<T extends Object>(
+    List decoded,
+    T Function(Map<String, Object?>) fromJson,
+    String assetPath,
+  ) {
     final items = <T>[];
     final ids = <String>{};
     for (final entry in decoded) {
@@ -124,6 +209,14 @@ class AtlasRepository {
         AtlasGear value => value.id,
         AtlasSafehouse value => value.id,
         AtlasContract value => value.id,
+        AtlasCharacter value => value.id,
+        AtlasWorldEntry value => value.id,
+        AtlasTrophy value => value.id,
+        AtlasCollectibleSet value => value.id,
+        AtlasWildlife value => value.id,
+        AtlasGuideSecret value => value.id,
+        AtlasDistrictGuide value => value.district,
+        AtlasStoryEnding value => value.id,
         _ => '',
       };
 }
