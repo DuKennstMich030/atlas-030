@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
 import '../services/atlas_search_engine.dart';
 import '../theme/atlas_theme.dart';
@@ -338,10 +339,10 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         _showDistricts(context, state);
         break;
       case -5:
-        _showAbout(context, imprint: true);
+        _showImprint(context);
         break;
       case -6:
-        _showAbout(context);
+        _showOverview(context, state);
         break;
       default:
         if (tile.route == 1) state.setQuery('');
@@ -447,7 +448,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     title: const Text('Rechtliches & Impressum'),
                     onTap: () {
                       Navigator.pop(sheetContext);
-                      _showAbout(context, imprint: true);
+                      _showImprint(context);
                     },
                   ),
                 ],
@@ -481,13 +482,6 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       Navigator.pop(context);
                     },
                   ),
-                TextButton(
-                  onPressed: () {
-                    state.setActiveChapter(5);
-                    Navigator.pop(context);
-                  },
-                  child: const Text('In Kap. 5 anzeigen'),
-                ),
               ],
             ),
           ),
@@ -496,41 +490,95 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
   Future<void> _showDistricts(BuildContext context, AtlasState state) =>
       showModalBottomSheet<void>(
           context: context,
+          isScrollControlled: true,
           backgroundColor: AtlasColors.background,
           builder: (context) {
+            final chapter = state.activeChapter;
             final groups = <String, List<AtlasPin>>{};
             for (final pin in state.pins) {
               (groups[pin.district] ??= []).add(pin);
             }
             return SafeArea(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(18),
-                children: [
-                  Text('BEZIRKE', style: Theme.of(context).textTheme.titleLarge),
-                  for (final district in groups.keys.toList()..sort())
-                    ListTile(
-                      leading: const Icon(Icons.place_outlined, color: AtlasColors.accent),
-                      title: Text(district),
-                      subtitle: Text(
-                        '${groups[district]!.where((pin) => pin.chapterMin <= state.activeChapter && state.completedPinIds.contains(pin.id)).length} / ${groups[district]!.length} Orte gefunden',
-                      ),
-                      trailing: Text(
-                        '${groups[district]!.where((pin) => pin.chapterMin <= state.activeChapter && !state.completedPinIds.contains(pin.id)).length} offen',
-                        style: const TextStyle(color: AtlasColors.muted),
-                      ),
-                    ),
-                ],
+              minimum: const EdgeInsets.only(bottom: 16),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .8,
+                ),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+                  children: [
+                    Text('BEZIRKE', style: Theme.of(context).textTheme.titleLarge),
+                    for (final district in groups.keys.toList()..sort())
+                      Builder(builder: (context) {
+                        final available = groups[district]!
+                            .where((pin) => pin.chapterMin <= chapter)
+                            .toList(growable: false);
+                        final found = available
+                            .where((pin) => state.completedPinIds.contains(pin.id))
+                            .length;
+                        return ListTile(
+                          key: ValueKey('district-$district'),
+                          leading: const Icon(Icons.place_outlined, color: AtlasColors.accent),
+                          title: Text(district),
+                          subtitle: Text(
+                            '$found / ${available.length} im Kap. $chapter · ${available.length - found} offen',
+                          ),
+                        );
+                      }),
+                  ],
+                ),
               ),
             );
           },
       );
 
-  Future<void> _showAbout(BuildContext context, {bool imprint = false}) =>
+  Future<void> _showOverview(BuildContext context, AtlasState state) =>
       showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text(imprint ? 'Impressum' : 'Über ATLAS 030'),
+            key: const ValueKey('about-overview'),
+            title: const Text('Über ATLAS 030'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${AppConfig.appSubtitle} · Version ${AppConfig.appVersion}'),
+                  const SizedBox(height: 12),
+                  const _OverviewRow(
+                    icon: Icons.offline_bolt_outlined,
+                    title: 'Offline-first',
+                    detail: 'Fortschritt, Route und Profil werden nur lokal auf diesem Gerät gespeichert. Keine Analyse- oder Nutzungsdaten.',
+                  ),
+                  const _OverviewRow(
+                    icon: Icons.speed,
+                    title: '185-Hz-Vektor-Engine',
+                    detail: 'Karte, Cluster und Beschriftungen werden als skalierbare Vektorgrafik gezeichnet.',
+                  ),
+                  _OverviewRow(
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Katalog',
+                    detail: '${state.pins.length} Orte · ${state.characters.length} Charaktere · '
+                        '${state.vehicles.length} Fahrzeuge · ${state.codes.length} Tresor-Codes',
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Schließen'),
+              ),
+            ],
+          ),
+      );
+
+  Future<void> _showImprint(BuildContext context) =>
+      showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Impressum'),
             content: const SingleChildScrollView(
               child: Text(
                 'ATLAS 030 von DuKennstMich030 ist ein unabhängiges, lokal gespeichertes Begleitprojekt mit einer eigens gestalteten Küstenwelt. Es ist nicht mit einem Spielehersteller verbunden.\n\n'
@@ -544,6 +592,39 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
               ),
             ],
           ),
+      );
+}
+
+class _OverviewRow extends StatelessWidget {
+  const _OverviewRow({
+    required this.icon,
+    required this.title,
+    required this.detail,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: AtlasColors.accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(detail, style: const TextStyle(color: AtlasColors.muted, fontSize: 12)),
+                ],
+              ),
+            ),
+          ],
+        ),
       );
 }
 

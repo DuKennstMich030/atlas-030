@@ -40,11 +40,14 @@ class GuideScreen extends StatelessWidget {
             ),
           ],
           bottom: const TabBar(
-            isScrollable: true,
+            tabAlignment: TabAlignment.fill,
+            labelPadding: EdgeInsets.symmetric(horizontal: 6),
+            labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            unselectedLabelStyle: TextStyle(fontSize: 13),
             tabs: [
-              Tab(text: 'Geheimnisse'),
-              Tab(text: 'Bezirks-Guides'),
-              Tab(text: 'Story-Enden'),
+              _GuideTab('Geheimnisse'),
+              _GuideTab('Bezirks-Guides'),
+              _GuideTab('Story-Enden'),
             ],
           ),
         ),
@@ -75,6 +78,20 @@ class GuideScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GuideTab extends StatelessWidget {
+  const _GuideTab(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Tab(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, maxLines: 1, softWrap: false),
+        ),
+      );
 }
 
 class _SecretsTab extends StatelessWidget {

@@ -42,6 +42,10 @@ class ProgressScreen extends StatelessWidget {
           ],
           bottom: const TabBar(
             isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            labelPadding: EdgeInsets.symmetric(horizontal: 14),
+            dividerColor: Colors.transparent,
             tabs: [
               Tab(text: 'Übersicht'),
               Tab(text: 'Trophäen'),
@@ -213,55 +217,73 @@ class _MissableWarning extends StatelessWidget {
     if (pins.isEmpty && trophies.isEmpty && secrets.isEmpty) {
       return const SizedBox.shrink();
     }
+    final theme = Theme.of(context);
     return Card(
+      key: const ValueKey('missable-warning'),
       color: const Color(0xFF3B2918),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Verpassbares noch offen',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            const Text(
-                'Diese Einträge sind für deinen aktiven Kapitelbereich relevant.'),
-            for (final pin in pins)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(pin.title),
-                subtitle: Text('${pin.district} · Kap. ${pin.chapterMin}'),
-                trailing: IconButton(
-                  tooltip: 'Auf der Karte zeigen',
-                  onPressed: () => onMapJump?.call(pin.id),
-                  icon: const Icon(Icons.map_outlined),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide.none,
+      ),
+      child: Theme(
+        data: theme.copyWith(
+          dividerColor: Colors.transparent,
+          dividerTheme: const DividerThemeData(
+            color: Colors.transparent,
+            space: 0,
+            thickness: 0,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Verpassbares noch offen',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 6),
+              const Text(
+                  'Diese Einträge sind für deinen aktiven Kapitelbereich relevant.'),
+              for (final pin in pins)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(pin.title),
+                  subtitle: Text('${pin.district} · Kap. ${pin.chapterMin}'),
+                  trailing: IconButton(
+                    tooltip: 'Auf der Karte zeigen',
+                    onPressed: () => onMapJump?.call(pin.id),
+                    icon: const Icon(Icons.map_outlined),
+                  ),
                 ),
-              ),
-            for (final secret in secrets)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(secret.title),
-                subtitle: Text('${secret.district} · ${secret.timeWindow}'),
-                trailing: IconButton(
-                  tooltip: 'Auf der Karte zeigen',
-                  onPressed: () => onMapJump?.call(secret.linkedPinId),
-                  icon: const Icon(Icons.map_outlined),
+              for (final secret in secrets)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(secret.title),
+                  subtitle: Text('${secret.district} · ${secret.timeWindow}'),
+                  trailing: IconButton(
+                    tooltip: 'Auf der Karte zeigen',
+                    onPressed: () => onMapJump?.call(secret.linkedPinId),
+                    icon: const Icon(Icons.map_outlined),
+                  ),
                 ),
-              ),
-            for (final trophy in trophies)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(trophy.title),
-                subtitle: Text('Trophäe · Kap. ${trophy.chapterMin}'),
-                trailing: IconButton(
-                  tooltip: 'Als erledigt markieren',
-                  onPressed: () => state.toggleTrophyCompleted(trophy.id),
-                  icon: const Icon(Icons.check_circle_outline),
+              for (final trophy in trophies)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(trophy.title),
+                  subtitle: Text('Trophäe · Kap. ${trophy.chapterMin}'),
+                  trailing: IconButton(
+                    tooltip: 'Als erledigt markieren',
+                    onPressed: () => state.toggleTrophyCompleted(trophy.id),
+                    icon: const Icon(Icons.check_circle_outline),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -390,7 +412,8 @@ class _ChaptersTab extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: AtlasCard(
               child: ListTile(
-                contentPadding: EdgeInsets.zero,
+                key: ValueKey('chapter-tile-${chapter.id}'),
+                contentPadding: const EdgeInsets.only(right: 12),
                 leading: CircleAvatar(
                   backgroundColor: chapter.id <= state.activeChapter
                       ? AtlasColors.accent

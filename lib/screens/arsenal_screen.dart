@@ -27,15 +27,32 @@ class ArsenalScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
+    const categories = [
+      'Charaktere',
+      'Orte',
+      'Fahrzeuge',
+      'Ausrüstung',
+      'Fraktionen',
+      'Geschäfte',
+      'Immobilien',
+      'Radio',
+      'Tresor-Codes',
+    ];
+    final category = section >= 0 && section < categories.length
+        ? categories[section]
+        : categories.first;
     final cards = <Widget>[];
-    Widget mapAction(String pinId) => TextButton.icon(
-          onPressed: () {
-            state.focusPin(pinId);
-            onMapJump?.call(pinId);
-          },
-          icon: const Icon(Icons.map_outlined),
-          label: const Text('Auf der Karte zeigen'),
-        );
+    Widget mapAction(String pinId, int chapterMin) =>
+        chapterMin > state.activeChapter
+            ? _LockedChapterBadge(chapter: chapterMin)
+            : TextButton.icon(
+                onPressed: () {
+                  state.focusPin(pinId);
+                  onMapJump?.call(pinId);
+                },
+                icon: const Icon(Icons.map_outlined),
+                label: const Text('Auf der Karte zeigen'),
+              );
     switch (section) {
       case 0:
         for (final character in _prioritize(
@@ -52,7 +69,7 @@ class ArsenalScreen extends StatelessWidget {
                       state.setActiveCompanion(character.id);
                       HapticFeedback.selectionClick();
                     },
-              mapAction: mapAction(character.linkedPinId),
+              mapAction: mapAction(character.linkedPinId, character.chapterMin),
             ),
           ));
         }
@@ -66,7 +83,7 @@ class ArsenalScreen extends StatelessWidget {
             subtitle: '${pin.district} · ${atlasPinCategoryLabel(pin.category)}',
             details: locked ? '' : pin.tip,
             lockedChapter: locked ? pin.chapterMin : null,
-            action: mapAction(pin.id),
+            action: mapAction(pin.id, pin.chapterMin),
           ));
         }
         break;
@@ -155,7 +172,7 @@ class ArsenalScreen extends StatelessWidget {
             lockedChapter:
                 entry.chapterMin > state.activeChapter ? entry.chapterMin : null,
             stats: const [],
-            action: mapAction(entry.linkedPinId),
+            action: mapAction(entry.linkedPinId, entry.chapterMin),
           ));
         }
         if (section == 6) {
@@ -181,20 +198,9 @@ class ArsenalScreen extends StatelessWidget {
         }
         break;
     }
-    const categories = [
-      'Charaktere',
-      'Orte',
-      'Fahrzeuge',
-      'Ausrüstung',
-      'Fraktionen',
-      'Geschäfte',
-      'Immobilien',
-      'Radio',
-      'Tresor-Codes',
-    ];
     return AtlasPage(
       key: ValueKey('arsenal-$section-${targetId ?? ''}'),
-      eyebrow: 'ATLAS 030 / AUSRÜSTUNG',
+      eyebrow: 'ATLAS 030 / ${category.toUpperCase()}',
       title: section == 8 ? 'Tresor-Codes' : 'Codex',
       subtitle: 'Neun verknüpfte Bereiche der Küstenwelt.',
       onBackDeck: onBackDeck,
@@ -246,6 +252,9 @@ class ArsenalScreen extends StatelessWidget {
     }
   }
 }
+
+const codexStatTrackColor = Color(0xFF1E293B);
+const codexStatFillColors = [Color(0xFF38BDF8), Color(0xFF22D3EE)];
 
 List<T> _prioritize<T>(List<T> source, String? targetId, String Function(T) id) {
   final items = source.toList();
@@ -426,26 +435,58 @@ class _StatBar extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: Container(
-                height: 5,
-                color: AtlasColors.surfaceRaised,
+                key: const ValueKey('codex-stat-track'),
+                height: 6,
+                color: codexStatTrackColor,
                 alignment: Alignment.centerLeft,
                 child: FractionallySizedBox(
                   widthFactor: (value / 100).clamp(0.0, 1.0).toDouble(),
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Color(0xFFB8F2FF),
-                            AtlasColors.accent,
-                            Color(0xFF147FC1),
-                          ],
-                        ),
-                      ),
+                  child: const DecoratedBox(
+                    key: ValueKey('codex-stat-fill'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: codexStatFillColors),
                     ),
+                  ),
                 ),
               ),
             ),
           ],
+        ),
+      );
+}
+
+class _LockedChapterBadge extends StatelessWidget {
+  const _LockedChapterBadge({required this.chapter});
+
+  final int chapter;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: codexStatTrackColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AtlasColors.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline, size: 14, color: AtlasColors.muted),
+                const SizedBox(width: 6),
+                Text(
+                  'Ab Kapitel $chapter',
+                  style: const TextStyle(
+                    color: AtlasColors.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
 }

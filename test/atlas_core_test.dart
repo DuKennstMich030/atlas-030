@@ -8,6 +8,7 @@ import 'package:atlas_030/screens/discover_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/atlas_search_engine.dart';
 import 'package:atlas_030/services/atlas_world_settings.dart';
+import 'package:atlas_030/widgets/map/atlas_cartography.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/material.dart';
@@ -151,6 +152,76 @@ void main() {
     expect(zoomed.any((label) => label.pointId == 'p01'), isTrue);
     expect(zoomed.any((label) => label.pointId == 'p02'), isFalse);
     cache.dispose();
+  });
+
+  test('zoomed pin labels stay inside the viewport and clear of HUD and banners',
+      () {
+    AtlasPin pin(String id, double x, double y) => AtlasPin(
+          id: id,
+          title: 'Ort mit langem Namen $id',
+          district: 'Nordhafen',
+          category: 'landmark',
+          x: x,
+          y: y,
+          chapterMin: 1,
+          missable: false,
+          tip: 'Hinweis.',
+        );
+    final pins = [
+      pin('edge-right', .99, .25),
+      pin('edge-left', .505, .25),
+      pin('offscreen', .30, .25),
+      pin('hud-corner', .51, .02),
+      for (var index = 0; index < 8; index++)
+        pin('spread-$index', .55 + index * .05, .12 + index * .05),
+    ];
+    final cache = AtlasGeometryCache();
+    final points = cache.resolvePoints(
+      pins: pins,
+      safehouse: null,
+      selectedPinId: 'edge-right',
+      radarPinIds: const {},
+    );
+    const viewport = Size(400, 300);
+    const scale = 2.0;
+    const offset = Offset(-400, 0);
+    final labels = cache.resolveLabels(
+      points,
+      viewport,
+      scale: scale,
+      viewportOffset: offset,
+      viewportSize: viewport,
+    );
+    Rect onScreen(AtlasMapLabel label) => Rect.fromLTWH(
+          label.left * scale + offset.dx,
+          label.top * scale + offset.dy,
+          label.width,
+          label.height,
+        );
+    final places = labels.where((label) => label.kind == AtlasMapLabelKind.place);
+    final districts = labels.where((label) => label.kind == AtlasMapLabelKind.district);
+    expect(places.map((label) => label.pointId), contains('edge-right'));
+    expect(places.map((label) => label.pointId), isNot(contains('offscreen')));
+    final hud = atlasMapHudExclusions(viewport);
+    for (final label in places) {
+      final rect = onScreen(label);
+      expect(rect.left, greaterThanOrEqualTo(atlasLabelEdgeInset));
+      expect(rect.right, lessThanOrEqualTo(viewport.width - atlasLabelEdgeInset));
+      expect(hud.any(rect.overlaps), isFalse, reason: label.pointId);
+      expect(districts.any((district) => onScreen(district).overlaps(rect)), isFalse,
+          reason: label.pointId);
+    }
+    cache.dispose();
+  });
+
+  test('overview clusters are nudged away from ALTSTADT-KAI and KORALLENBUCHT', () {
+    for (final name in ['ALTSTADT-KAI', 'KORALLENBUCHT']) {
+      final banner = atlasDistrictAnchors[name]!;
+      final nudged = nudgeAtlasClusterAnchor(banner + const Offset(.01, .005));
+      expect((nudged - banner).distance, greaterThanOrEqualTo(.0749));
+    }
+    const far = Offset(.9, .9);
+    expect(nudgeAtlasClusterAnchor(far), far);
   });
 
   test('bundled catalogs contain the required owned records', () async {
