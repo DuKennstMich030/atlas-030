@@ -337,7 +337,6 @@ void main() {
     expect(state.selectedPin?.id, isNot(pin.id));
     await state.flushPendingSaves();
   });
-}
   testWidgets('map hides the route cockpit while the keyboard is open',
       (tester) async {
     _useHandheldViewport(tester);
@@ -491,10 +490,22 @@ void main() {
         findsNothing);
     expect(tester.getRect(find.text('Übersicht')).left, greaterThanOrEqualTo(8));
 
-    await tester.tap(find.text('Story-Kapitel'));
+    final chaptersTab = find.text('Story-Kapitel');
+    await tester.ensureVisible(chaptersTab);
+    await _settleRoute(tester);
+    await tester.tap(chaptersTab);
     await _settleRoute(tester);
     final tile = find.byKey(const ValueKey('chapter-tile-5'));
-    await tester.ensureVisible(tile);
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.byKey(const ValueKey('chapter-tile-1')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pump();
     expect(tester.widget<ListTile>(tile).contentPadding,
         const EdgeInsets.only(right: 12));
@@ -503,7 +514,7 @@ void main() {
     );
     expect(flag.right, lessThanOrEqualTo(tester.getRect(tile).right - 12));
   });
-
+}
 
 Future<AtlasState> _loadState() async {
   SharedPreferences.setMockInitialValues({
