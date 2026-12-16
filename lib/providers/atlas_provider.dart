@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
+import '../core/companion/companion_data.dart';
 import '../models/atlas_chapter.dart';
 import '../models/atlas_code.dart';
 import '../models/atlas_contract.dart';
@@ -19,6 +20,7 @@ import '../models/atlas_world_catalog.dart';
 import '../services/atlas_repository.dart';
 import '../services/atlas_search_engine.dart';
 import '../services/atlas_world_settings.dart';
+import '../services/schema_migration_service.dart';
 
 export '../models/atlas_chapter.dart';
 export '../models/atlas_code.dart';
@@ -315,13 +317,12 @@ class AtlasState extends ChangeNotifier {
   Future<void> _loadPreferences() async {
     try {
       final preferences = await _preferencesLoader();
-      final storedVersion = preferences.get(AppConfig.storageSchemaVersionPreferenceKey);
-      if (storedVersion != null &&
-          (storedVersion is! int ||
-              storedVersion < 0 ||
-              storedVersion > AppConfig.storageSchemaVersion)) {
-        _storageWritable = false;
-        throw const FormatException('Unsupported stored schema version.');
+      final storage = SchemaMigrationService(preferences);
+      _storageWritable = false;
+      if (!await storage.migrate()) {
+        throw const FormatException(
+          'Der Spielstand konnte nicht aktualisiert werden.',
+        );
       }
       _storageWritable = true;
       final validPinIds = _pins.map((pin) => pin.id).toSet();
@@ -331,44 +332,32 @@ class AtlasState extends ChangeNotifier {
       final validCollectibleIds =
           _collectibleSets.map((set) => set.id).toSet();
 
-      _completedPinIds = (preferences.getStringList(
-                AppConfig.completedPinIdsPreferenceKey,
-              ) ??
-              const <String>[])
+      _completedPinIds = storage
+          .readIds(AppConfig.packProgressKey(AppConfig.builtinPackId))
           .where(validPinIds.contains)
           .toSet();
-      _completedContractIds = (preferences.getStringList(
-                AppConfig.completedContractIdsPreferenceKey,
-              ) ??
-              const <String>[])
+      _completedContractIds = storage
+          .readIds(AppConfig.completedContractIdsPreferenceKey)
           .where(validContractIds.contains)
           .toSet();
-      _completedTrophyIds = (preferences.getStringList(
-                AppConfig.completedTrophyIdsPreferenceKey,
-              ) ??
-              const <String>[])
+      _completedTrophyIds = storage
+          .readIds(AppConfig.completedTrophyIdsPreferenceKey)
           .where(validTrophyIds.contains)
           .toSet();
-      _scannedWildlifeIds = (preferences.getStringList(
-                AppConfig.scannedWildlifeIdsPreferenceKey,
-              ) ??
-              const <String>[])
+      _scannedWildlifeIds = storage
+          .readIds(AppConfig.scannedWildlifeIdsPreferenceKey)
           .where(validWildlifeIds.contains)
           .toSet();
-      final rawCounts =
-          preferences.getString(AppConfig.collectibleCountsPreferenceKey);
+      final decodedCounts = storage.readJson<Map<String, Object?>>(
+        AppConfig.collectibleCountsPreferenceKey,
+      );
       _collectibleCounts = const {};
-      if (rawCounts != null) {
-        final decodedCounts = jsonDecode(rawCounts);
-        if (decodedCounts is! Map) {
-          throw const FormatException('Stored collectible counts are invalid.');
-        }
+      if (decodedCounts != null) {
         _collectibleCounts = Map.unmodifiable({
           for (final entry in decodedCounts.entries)
-            if (entry.key is String &&
-                validCollectibleIds.contains(entry.key) &&
+            if (validCollectibleIds.contains(entry.key) &&
                 entry.value is int)
-              entry.key as String: (entry.value as int)
+              entry.key: (entry.value as int)
                   .clamp(
                     0,
                     _collectibleSets
@@ -380,21 +369,21 @@ class AtlasState extends ChangeNotifier {
       }
 
       final requestedChapter =
-          preferences.getInt(AppConfig.activeChapterPreferenceKey) ?? _defaultChapter;
+          storage.read<int>(AppConfig.activeChapterPreferenceKey) ?? _defaultChapter;
       _activeChapter = _clampChapter(requestedChapter);
       _activeVehicleId =
-          preferences.getString(AppConfig.activeVehiclePreferenceKey);
+          storage.read<String>(AppConfig.activeVehiclePreferenceKey);
       _activeSafehouseId =
-          preferences.getString(AppConfig.activeSafehousePreferenceKey);
+          storage.read<String>(AppConfig.activeSafehousePreferenceKey);
       _playerName = _validPlayerName(
-        preferences.getString(AppConfig.playerNamePreferenceKey),
+        storage.read<String>(AppConfig.playerNamePreferenceKey),
       );
       _activeCompanionName = _validPlayerName(
-        preferences.getString(AppConfig.activeCompanionNamePreferenceKey),
+        storage.read<String>(AppConfig.activeCompanionNamePreferenceKey),
         fallback: _defaultCompanionName,
       );
       final companionId =
-          preferences.getString(AppConfig.activeCompanionIdPreferenceKey);
+          storage.read<String>(AppConfig.activeCompanionIdPreferenceKey);
       _activeCompanionId = _characters.any((item) => item.id == companionId)
           ? companionId
           : null;
@@ -404,32 +393,26 @@ class AtlasState extends ChangeNotifier {
             .name;
       }
       _spoilerShieldEnabled =
-          preferences.getBool(AppConfig.spoilerShieldPreferenceKey) ?? true;
-      _movingScenes = preferences.getBool(AppConfig.movingScenesPreferenceKey) ?? true;
+          storage.read<bool>(AppConfig.spoilerShieldPreferenceKey) ?? true;
+      _movingScenes = storage.read<bool>(AppConfig.movingScenesPreferenceKey) ?? true;
       _worldTheme = _validChoice(
-        preferences.getString(AppConfig.worldThemePreferenceKey),
+        storage.read<String>(AppConfig.worldThemePreferenceKey),
         atlasWorldThemes,
       );
       _weatherEffect = _validChoice(
-        preferences.getString(AppConfig.weatherEffectPreferenceKey),
+        storage.read<String>(AppConfig.weatherEffectPreferenceKey),
         atlasWeatherEffects,
       );
       _avatarEmblem = _validChoice(
-        preferences.getString(AppConfig.avatarEmblemPreferenceKey),
+        storage.read<String>(AppConfig.avatarEmblemPreferenceKey),
         atlasAvatarEmblems,
       );
-      _sessionEndEpochMs =
-          preferences.getInt(AppConfig.sessionEndEpochMsPreferenceKey);
-      _routePinIds = _validRoute(
-        preferences.getStringList(AppConfig.routePinIdsPreferenceKey) ??
-            const <String>[],
+      _sessionEndEpochMs = validEpochMs(
+        preferences.get(AppConfig.sessionEndEpochMsPreferenceKey),
       );
-      if (storedVersion != AppConfig.storageSchemaVersion) {
-        await preferences.setInt(
-          AppConfig.storageSchemaVersionPreferenceKey,
-          AppConfig.storageSchemaVersion,
-        );
-      }
+      _routePinIds = _validRoute(
+        storage.readIds(AppConfig.routePinIdsPreferenceKey),
+      );
     } on FormatException {
       rethrow;
     } catch (error) {
@@ -1018,10 +1001,11 @@ class AtlasState extends ChangeNotifier {
 
   static int? _validatedBackupTimestamp(Object? value) {
     if (value == null) return null;
-    if (value is! int || value < 0) {
-      throw const FormatException('Backup sessionEndEpochMs is invalid.');
+    final timestamp = validEpochMs(value);
+    if (timestamp == null) {
+      throw const FormatException('Der Zeitstempel der Sicherung ist ungültig.');
     }
-    return value;
+    return timestamp;
   }
 
   static Map<String, int> _validatedCollectibleCounts(
@@ -1097,6 +1081,10 @@ class AtlasState extends ChangeNotifier {
           );
           await preferences.setStringList(
             AppConfig.completedPinIdsPreferenceKey,
+            completedPins,
+          );
+          await preferences.setStringList(
+            AppConfig.packProgressKey(AppConfig.builtinPackId),
             completedPins,
           );
           await preferences.setStringList(

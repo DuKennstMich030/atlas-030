@@ -456,6 +456,34 @@ void main() {
     restored.dispose();
   });
 
+  test('v9 isolates damaged preferences and mirrors built-in discoveries',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      AppConfig.completedPinIdsPreferenceKey: ['p01'],
+      AppConfig.completedContractIdsPreferenceKey: ['ct01'],
+      AppConfig.activeChapterPreferenceKey: '3',
+      AppConfig.routePinIdsPreferenceKey: false,
+      AppConfig.collectibleCountsPreferenceKey: '{',
+      AppConfig.sessionEndEpochMsPreferenceKey: 253402300800000,
+      AppConfig.movingScenesPreferenceKey: false,
+    });
+    final state = AtlasState(repository: _fixtureRepository());
+    addTearDown(state.dispose);
+    await state.load();
+    expect(state.error, isNull);
+    expect(state.activeChapter, 5);
+    expect(state.completedPinIds, {'p01'});
+    expect(state.completedContractIds, {'ct01'});
+    expect(state.collectibleCounts, isEmpty);
+    expect(state.sessionEndEpochMs, isNull);
+    expect(state.movingScenes, isFalse);
+    state.togglePinCompleted('p02');
+    await state.flushPendingSaves();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.get(AppConfig.completedPinIdsPreferenceKey), ['p01', 'p02']);
+    expect(prefs.get('atlas_pack_progress__builtin_atlas_030'), ['p01', 'p02']);
+  });
+
   test('a newer storage schema is not overwritten', () async {
     final futureVersion = AppConfig.storageSchemaVersion + 1;
     SharedPreferences.setMockInitialValues({
