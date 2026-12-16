@@ -17,7 +17,7 @@ void main() {
     'Fullscreen launcher opens four routes with only a back arrow',
     (tester) async {
       _useHandheldViewport(tester);
-      final state = AtlasState();
+      final state = await _loadState();
       await tester.pumpWidget(AtlasApp(state: state));
       expect(
         Provider.of<AtlasState>(
@@ -52,6 +52,21 @@ void main() {
         expect(find.byType(NavigationBar), findsNothing);
         expect(find.byType(BottomNavigationBar), findsNothing);
         expect(find.byKey(const ValueKey('atlas-tab-0')), findsNothing);
+        if (label == 'Codex') {
+          for (final category in const [
+            'Charaktere',
+            'Orte',
+            'Fahrzeuge',
+            'Ausrüstung',
+            'Fraktionen',
+            'Geschäfte',
+            'Immobilien',
+            'Radio',
+            'Tresor-Codes',
+          ]) {
+            expect(find.text(category), findsOneWidget);
+          }
+        }
         await tester.tap(find.byTooltip('Zum Taktik-Deck'));
         await _settleRoute(tester);
         expect(find.text('SEITE 1 / 2'), findsOneWidget);
@@ -70,9 +85,7 @@ void main() {
   testWidgets('profile edits the companion shown in the launcher HUD',
       (tester) async {
     _useHandheldViewport(tester);
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState();
-    await state.load();
+    final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
     expect(find.textContaining('Küstenscout Lina'), findsOneWidget);
 
@@ -99,9 +112,7 @@ void main() {
   testWidgets('Codex companion selection updates the launcher HUD immediately',
       (tester) async {
     _useHandheldViewport(tester);
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState();
-    await state.load();
+    final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
 
     await tester.tap(find.text('Codex'));
@@ -128,9 +139,7 @@ void main() {
   testWidgets('Codex map action opens the map focused on its linked pin',
       (tester) async {
     _useHandheldViewport(tester);
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState();
-    await state.load();
+    final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
 
     await tester.tap(find.text('Codex'));
@@ -150,9 +159,7 @@ void main() {
   testWidgets('guide lists five endings and shields locked summaries',
       (tester) async {
     _useHandheldViewport(tester);
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState();
-    await state.load();
+    final state = await _loadState();
     state.setActiveChapter(1);
     await tester.pumpWidget(AtlasApp(state: state));
 
@@ -183,9 +190,7 @@ void main() {
   testWidgets('collectible set counter updates through plus and minus',
       (tester) async {
     _useHandheldViewport(tester);
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState();
-    await state.load();
+    final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
 
     await tester.tap(find.text('Fortschritt'));
@@ -208,13 +213,7 @@ void main() {
     'launcher search opens Taktik-Suche with matching results',
     (tester) async {
       _useHandheldViewport(tester);
-      SharedPreferences.setMockInitialValues({});
-      final state = AtlasState(
-        repository: AtlasRepository(
-          loadAsset: (path) => rootBundle.loadString(path, cache: false),
-        ),
-      );
-      await state.load();
+      final state = await _loadState();
       await tester.pumpWidget(AtlasApp(state: state));
 
       await tester.tap(find.text('Orte, Codes, Fahrzeuge, Aufträge suchen…'));
@@ -233,15 +232,8 @@ void main() {
     'Taktik-Suche reveals a hidden location in one tap',
     (tester) async {
       _useHandheldViewport(tester);
-      SharedPreferences.setMockInitialValues({});
-      final state = AtlasState(
-        repository: AtlasRepository(
-          loadAsset: (path) => rootBundle.loadString(path, cache: false),
-        ),
-      );
-      await state.load();
+      final state = await _loadState();
       state.setActiveChapter(1);
-      expect(state.error, isNull);
       await tester.pumpWidget(AtlasApp(state: state));
 
       await tester.tap(find.text('Orte, Codes, Fahrzeuge, Aufträge suchen…'));
@@ -263,21 +255,18 @@ void main() {
   testWidgets('map inspector previews the reward and records a discovery',
       (tester) async {
     _useHandheldViewport(tester);
-    SharedPreferences.setMockInitialValues({
-      AppConfig.movingScenesPreferenceKey: false,
-    });
-    final state = AtlasState();
-    await state.load();
+    final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
     await tester.tap(find.text('Karte'));
     await _settleRoute(tester);
     expect(find.text('${state.pins.length} ORTE'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Laternenpier');
+    const pinTitle = 'Laternenpier';
+    await tester.enterText(find.byType(TextField), pinTitle);
     await tester.pump();
     FocusManager.instance.primaryFocus?.unfocus();
     await _settleRoute(tester);
 
-    final pin = state.searchResults.single;
+    final pin = state.searchResults.singleWhere((pin) => pin.title == pinTitle);
     final paint = tester.getRect(find.byWidgetPredicate(
       (widget) => widget is CustomPaint && widget.painter is AtlasVectorPainter,
     ));
@@ -301,9 +290,19 @@ void main() {
   });
 }
 
-Future<void> _settleRoute(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 450));
+Future<AtlasState> _loadState() async {
+  SharedPreferences.setMockInitialValues({
+    AppConfig.movingScenesPreferenceKey: false,
+  });
+  final state = AtlasState(
+    repository: AtlasRepository(
+      // Cached asset futures can belong to a previous test's fake async zone.
+      loadAsset: (path) => rootBundle.loadString(path, cache: false),
+    ),
+  );
+  await state.load();
+  expect(state.error, isNull);
+  return state;
 }
 
 void _useHandheldViewport(WidgetTester tester) {
