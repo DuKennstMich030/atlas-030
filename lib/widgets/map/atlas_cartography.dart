@@ -236,11 +236,20 @@ class AtlasCartography {
   final Path grid;
 }
 
+/// Terrain layers; the HD map artwork is composited between [base] and
+/// [overlay] so roads, labels, routes and pins always stay on top of it.
+enum AtlasTerrainLayer { base, overlay, all }
+
 class AtlasTerrainPainter extends CustomPainter {
-  const AtlasTerrainPainter(this.geometry, {required this.detail});
+  const AtlasTerrainPainter(
+    this.geometry, {
+    required this.detail,
+    this.layer = AtlasTerrainLayer.all,
+  });
 
   final AtlasCartography geometry;
   final bool detail;
+  final AtlasTerrainLayer layer;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -253,25 +262,32 @@ class AtlasTerrainPainter extends CustomPainter {
     void line(Path path, Color color, double width) =>
         canvas.drawPath(path, stroke..color = color..strokeWidth = width);
 
-    canvas.drawRect(Offset.zero & size, fill..color = AtlasMapPalette.ocean);
-    line(geometry.coast, const Color(0xFF103170), 29);
-    line(geometry.coast, const Color(0xFF0B2354), 25);
-    line(geometry.coast, const Color(0xFF103170), 20);
-    line(geometry.coast, const Color(0xFF153977), 13);
-    line(geometry.coast, const Color(0xFF21447B), 8);
-    area(geometry.coast, const Color(0xFF2E2A24));
-    line(geometry.coast, const Color(0xFFA18359), .8);
-    area(geometry.interior, const Color(0xFF172E37));
+    if (layer != AtlasTerrainLayer.overlay) {
+      canvas.drawRect(Offset.zero & size, fill..color = AtlasMapPalette.ocean);
+      line(geometry.coast, const Color(0xFF103170), 29);
+      line(geometry.coast, const Color(0xFF0B2354), 25);
+      line(geometry.coast, const Color(0xFF103170), 20);
+      line(geometry.coast, const Color(0xFF153977), 13);
+      line(geometry.coast, const Color(0xFF21447B), 8);
+      area(geometry.coast, const Color(0xFF2E2A24));
+      line(geometry.coast, const Color(0xFFA18359), .8);
+      area(geometry.interior, const Color(0xFF172E37));
+      canvas.save();
+      canvas.clipPath(geometry.interior);
+      area(geometry.parks, const Color(0xFF0E332E));
+      line(geometry.parks, const Color(0xFF26564C), 1.1);
+      area(geometry.urban, const Color(0xFF16233B));
+      area(geometry.docks, const Color(0xFF1E293B));
+      if (detail) {
+        area(geometry.blocks, const Color(0xFF334861));
+        line(geometry.blocks, const Color(0xFF52617A), .35);
+      }
+      canvas.restore();
+    }
+    if (layer == AtlasTerrainLayer.base) return;
+
     canvas.save();
     canvas.clipPath(geometry.interior);
-    area(geometry.parks, const Color(0xFF0E332E));
-    line(geometry.parks, const Color(0xFF26564C), 1.1);
-    area(geometry.urban, const Color(0xFF16233B));
-    area(geometry.docks, const Color(0xFF1E293B));
-    if (detail) {
-      area(geometry.blocks, const Color(0xFF334861));
-      line(geometry.blocks, const Color(0xFF52617A), .35);
-    }
     line(geometry.streets, const Color(0xFF5A677B), detail ? .8 : .48);
     area(geometry.runway, const Color(0xFF596674));
     line(geometry.runwayMarkings, const Color(0xFFF0E8CF), .8);
@@ -288,5 +304,7 @@ class AtlasTerrainPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant AtlasTerrainPainter oldDelegate) =>
-      geometry != oldDelegate.geometry || detail != oldDelegate.detail;
+      geometry != oldDelegate.geometry ||
+      detail != oldDelegate.detail ||
+      layer != oldDelegate.layer;
 }

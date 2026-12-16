@@ -8,6 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../core/companion/companion_data.dart';
+import '../core/companion/daily_hunt/daily_hunt_engine.dart';
+import '../core/companion/daily_hunt/daily_hunt_models.dart';
+import '../core/companion/daily_hunt/explorer_rank.dart';
+import '../core/companion/trophies/trophy_models.dart';
+import '../core/companion/trophies/trophy_notification_queue.dart';
+import '../core/companion/world_pack/world_pack_engine.dart';
+import '../core/companion/world_pack/world_pack_models.dart';
 import '../models/atlas_chapter.dart';
 import '../models/atlas_code.dart';
 import '../models/atlas_contract.dart';
@@ -45,14 +52,29 @@ class AtlasState extends ChangeNotifier {
     AtlasRepository? repository,
     Future<SharedPreferences> Function()? preferencesLoader,
     AtlasSearchEngine searchEngine = const AtlasSearchEngine(),
+    int Function()? clock,
+    TrophyEvaluator trophyEvaluator = const TrophyEvaluator(),
   })  : _repository = repository ?? AtlasRepository(),
         _preferencesLoader =
             preferencesLoader ?? SharedPreferences.getInstance,
-        _searchEngine = searchEngine;
+        _searchEngine = searchEngine,
+        _clock = clock ?? _systemClock,
+        _trophyEvaluator = trophyEvaluator;
 
   final AtlasRepository _repository;
   final Future<SharedPreferences> Function() _preferencesLoader;
   final AtlasSearchEngine _searchEngine;
+  final int Function() _clock;
+  final TrophyEvaluator _trophyEvaluator;
+  final TrophyNotificationQueue _trophyQueue = TrophyNotificationQueue();
+  final Stopwatch _routeStopwatch = Stopwatch();
+  DailyHuntEngine? _dailyHunt;
+  WorldPackData? _activeWorldPack;
+  Map<String, int> _unlockedTrophies = const {};
+  int _completedRoutes = 0;
+
+  static int _systemClock() => DateTime.now().millisecondsSinceEpoch;
+  static final _idleHunt = DailyHuntState(dateKey: '', tasks: const []);
 
   List<AtlasChapter> _chapters = const [];
   List<AtlasPin> _pins = const [];
@@ -148,6 +170,40 @@ class AtlasState extends ChangeNotifier {
         completedPins: _completedPinIds.length,
         dailyContractsCompleted: dailyContractsCompleted,
       );
+
+  /// Today's hunt for the active world pack (UTC calendar day).
+  DailyHuntState get dailyHuntState => _dailyHunt?.state ?? _idleHunt;
+  int get explorerXp => explorerProgress.xp + dailyHuntState.totalHuntXp;
+  ExplorerRank get explorerRank => ExplorerRank.fromXp(explorerXp);
+  int get explorerLevel => explorerRank.level;
+  String get explorerRankTitleDe => explorerRank.titleDe;
+  TrophyNotificationQueue get trophyQueue => _trophyQueue;
+  Set<String> get unlockedTrophyIds => Set.unmodifiable(_unlockedTrophies.keys);
+  int get completedRouteCount => _completedRoutes;
+
+  /// The installed custom pack in use, or `null` for the built-in world.
+  WorldPackData? get activeWorldPack => _activeWorldPack;
+  String get activeWorldPackId =>
+      _activeWorldPack?.packId ?? AppConfig.builtinPackId;
+
+  TrophyProgress get trophyProgress {
+    final districts = <String, List<AtlasPin>>{};
+    for (final pin in _pins) {
+      (districts[pin.district] ??= []).add(pin);
+    }
+    return TrophyProgress(
+      completedPins: _completedPinIds.length,
+      clearedDistricts: districts.values
+          .where((pins) => pins.every((pin) => _completedPinIds.contains(pin.id)))
+          .length,
+      crackedSafes: _pins
+          .where((pin) => pin.category == 'safe' && _completedPinIds.contains(pin.id))
+          .length,
+      completedRoutes: _completedRoutes,
+      huntStreakDays: dailyHuntState.streakDays,
+      completionFraction: weightedCompletionFraction,
+    );
+  }
 
   AtlasVehicle? get activeVehicle => _findById(_vehicles, _activeVehicleId);
   AtlasSafehouse? get activeSafehouse =>
@@ -304,7 +360,8 @@ class AtlasState extends ChangeNotifier {
       _wildlife = catalog.wildlife;
       _guide = catalog.guide;
       _searchIndex = _searchEngine.buildIndex(catalog);
-      await _loadPreferences();
+      await _loadPreferences(catalog);
+      _queueCompanionSave();
     } catch (error) {
       _error = error;
     } finally {
@@ -314,7 +371,14 @@ class AtlasState extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadPreferences() async {
+  Future<void> _loadPreferences(AtlasCatalog catalog) async {
+    _dailyHunt = null;
+    _activeWorldPack = null;
+    _unlockedTrophies = const {};
+    _completedRoutes = 0;
+    _routeStopwatch
+      ..stop()
+      ..reset();
     try {
       final preferences = await _preferencesLoader();
       final storage = SchemaMigrationService(preferences);
@@ -325,6 +389,7 @@ class AtlasState extends ChangeNotifier {
         );
       }
       _storageWritable = true;
+      _applyWorldPack(catalog, WorldPackEngine(preferences).activeCustomPack);
       final validPinIds = _pins.map((pin) => pin.id).toSet();
       final validContractIds = _contracts.map((contract) => contract.id).toSet();
       final validTrophyIds = _trophies.map((trophy) => trophy.id).toSet();
@@ -333,7 +398,7 @@ class AtlasState extends ChangeNotifier {
           _collectibleSets.map((set) => set.id).toSet();
 
       _completedPinIds = storage
-          .readIds(AppConfig.packProgressKey(AppConfig.builtinPackId))
+          .readIds(AppConfig.packProgressKey(activeWorldPackId))
           .where(validPinIds.contains)
           .toSet();
       _completedContractIds = storage
@@ -413,6 +478,16 @@ class AtlasState extends ChangeNotifier {
       _routePinIds = _validRoute(
         storage.readIds(AppConfig.routePinIdsPreferenceKey),
       );
+      _unlockedTrophies = _readUnlockedTrophies(storage);
+      _completedRoutes = (storage.read<int>(AppConfig.completedRoutesPreferenceKey) ?? 0)
+          .clamp(0, 1000000)
+          .toInt();
+      _dailyHunt = DailyHuntEngine.restore(
+        preferences: preferences,
+        packId: activeWorldPackId,
+        pins: _pins,
+        completedPinIds: _completedPinIds,
+      )..refresh(nowEpochMs: _clock());
     } on FormatException {
       rethrow;
     } catch (error) {
@@ -509,6 +584,7 @@ class AtlasState extends ChangeNotifier {
     final updated = Set<String>.from(_completedTrophyIds);
     if (!updated.add(id)) updated.remove(id);
     _completedTrophyIds = Set.unmodifiable(updated);
+    _evaluateTrophies();
     _persist();
     notifyListeners();
   }
@@ -519,6 +595,7 @@ class AtlasState extends ChangeNotifier {
     final next = count.clamp(0, set.targetCount).toInt();
     if ((_collectibleCounts[id] ?? 0) == next) return;
     _collectibleCounts = Map.unmodifiable({..._collectibleCounts, id: next});
+    _evaluateTrophies();
     _persist();
     notifyListeners();
   }
@@ -612,14 +689,21 @@ class AtlasState extends ChangeNotifier {
     if (pin == null || pin.chapterMin > _activeChapter) return;
     final updated = Set<String>.from(_completedPinIds);
     final newlyCompleted = updated.add(id);
+    var routeFinished = false;
     if (!newlyCompleted) {
       updated.remove(id);
     } else {
+      final hadRoute = _routePinIds.isNotEmpty;
       _routePinIds = List.unmodifiable(
         _routePinIds.where((routeId) => routeId != id),
       );
+      routeFinished = hadRoute && _routePinIds.isEmpty;
     }
     _completedPinIds = Set.unmodifiable(updated);
+    if (newlyCompleted) {
+      _recordCompletion(pinId: id, routeFinished: routeFinished);
+    }
+    _evaluateTrophies();
     _persist();
     notifyListeners();
   }
@@ -630,6 +714,7 @@ class AtlasState extends ChangeNotifier {
     final updated = Set<String>.from(_completedContractIds);
     if (!updated.add(id)) updated.remove(id);
     _completedContractIds = Set.unmodifiable(updated);
+    _evaluateTrophies();
     _persist();
     notifyListeners();
   }
@@ -643,6 +728,12 @@ class AtlasState extends ChangeNotifier {
         _routePinIds.length >= AppConfig.maxRouteStops) {
       return false;
     }
+    if (_routePinIds.isEmpty) {
+      // The speedrun timer is monotonic and only runs for routes planned now.
+      _routeStopwatch
+        ..reset()
+        ..start();
+    }
     _routePinIds = List.unmodifiable([..._routePinIds, id]);
     _persist();
     notifyListeners();
@@ -653,6 +744,11 @@ class AtlasState extends ChangeNotifier {
     final updated = _routePinIds.where((routeId) => routeId != id).toList();
     if (updated.length == _routePinIds.length) return;
     _routePinIds = List.unmodifiable(updated);
+    if (_routePinIds.isEmpty) {
+      _routeStopwatch
+        ..stop()
+        ..reset();
+    }
     _persist();
     notifyListeners();
   }
@@ -661,12 +757,144 @@ class AtlasState extends ChangeNotifier {
     final target = nextRoutePin;
     if (target == null) return;
     final completedId = target.id;
+    final hadRoute = _routePinIds.isNotEmpty;
     _routePinIds = List.unmodifiable(
       _routePinIds.where((id) => id != completedId),
     );
     _completedPinIds = Set.unmodifiable({..._completedPinIds, completedId});
+    _recordCompletion(
+      pinId: completedId,
+      routeFinished: hadRoute && _routePinIds.isEmpty,
+    );
+    _evaluateTrophies();
     _persist();
     notifyListeners();
+  }
+
+  /// Applies the map focus for a hunt task and returns a pin to zoom to for
+  /// route tasks.
+  String? focusDailyHuntTask(DailyHuntTask task) {
+    _query = '';
+    _categoryFilter = null;
+    _districtFilter = null;
+    String? targetPinId;
+    switch (task.type) {
+      case DailyHuntType.exploreDistrict:
+        _districtFilter = _cleanFilter(task.targetDistrictId);
+      case DailyHuntType.categoryStreak:
+        _categoryFilter = _cleanFilter(task.targetCategory);
+      case DailyHuntType.completeRoute:
+      case DailyHuntType.speedrunTarget:
+        targetPinId = nextRoutePin?.id;
+    }
+    _refreshSelection();
+    notifyListeners();
+    return targetPinId;
+  }
+
+  void _recordCompletion({required String pinId, required bool routeFinished}) {
+    int? elapsedSeconds;
+    if (routeFinished) {
+      _completedRoutes = (_completedRoutes + 1).clamp(0, 1000000).toInt();
+      if (_routeStopwatch.isRunning) {
+        elapsedSeconds = math.max(
+          1,
+          (_routeStopwatch.elapsedMicroseconds / Duration.microsecondsPerSecond)
+              .ceil(),
+        );
+      }
+      _routeStopwatch
+        ..stop()
+        ..reset();
+    }
+    final hunt = _dailyHunt;
+    if (hunt == null) return;
+    final now = _clock();
+    hunt.recordPinCompleted(pinId, nowEpochMs: now);
+    if (routeFinished) {
+      hunt.recordRouteCompleted(nowEpochMs: now);
+      hunt.recordSpeedrunCheck(nowEpochMs: now, elapsedSeconds: elapsedSeconds);
+    }
+  }
+
+  void _evaluateTrophies() {
+    if (_dailyHunt == null) return;
+    final events = _trophyEvaluator.evaluate(
+      progress: trophyProgress,
+      alreadyUnlockedIds: _unlockedTrophies.keys.toSet(),
+      nowEpochMs: _clock(),
+    );
+    if (events.isEmpty) return;
+    _unlockedTrophies = Map.unmodifiable({
+      ..._unlockedTrophies,
+      for (final event in events) event.trophy.id: event.unlockedAtEpochMs,
+    });
+    _trophyQueue.enqueueAll(events);
+  }
+
+  void _applyWorldPack(AtlasCatalog catalog, WorldPackData? pack) {
+    _activeWorldPack = pack;
+    if (pack == null) return;
+    _pins = pack.pins;
+    _codes = pack.safeCodes;
+    _searchIndex = _searchEngine.buildIndex(AtlasCatalog(
+      chapters: catalog.chapters,
+      pins: pack.pins,
+      codes: pack.safeCodes,
+      vehicles: catalog.vehicles,
+      gear: catalog.gear,
+      safehouses: catalog.safehouses,
+      contracts: catalog.contracts,
+      characters: catalog.characters,
+      worldEntries: catalog.worldEntries,
+      trophies: catalog.trophies,
+      collectibleSets: catalog.collectibleSets,
+      wildlife: catalog.wildlife,
+      guide: catalog.guide,
+    ));
+  }
+
+  static Map<String, int> _readUnlockedTrophies(SchemaMigrationService storage) {
+    final known = {for (final trophy in TrophyEvaluator.catalog) trophy.id};
+    final entries = storage.readJson<List<Object?>>(
+      AppConfig.unlockedTrophiesPreferenceKey,
+    );
+    final unlocked = <String, int>{};
+    for (final entry in entries ?? const <Object?>[]) {
+      if (entry is String && known.contains(entry)) {
+        unlocked.putIfAbsent(entry, () => 0);
+      } else if (entry is Map) {
+        final id = entry['id'];
+        if (id is String && known.contains(id)) {
+          unlocked[id] = validEpochMs(entry['unlockedAtEpochMs']) ?? 0;
+        }
+      }
+    }
+    return Map.unmodifiable(unlocked);
+  }
+
+  String _encodeUnlockedTrophies() {
+    final entries = _unlockedTrophies.entries.toList()
+      ..sort((a, b) => a.value != b.value
+          ? a.value.compareTo(b.value)
+          : a.key.compareTo(b.key));
+    return jsonEncode([
+      for (final entry in entries)
+        {'id': entry.key, 'unlockedAtEpochMs': entry.value},
+    ]);
+  }
+
+  void _queueCompanionSave() {
+    final hunt = _dailyHunt;
+    if (!_storageWritable || hunt == null) return;
+    _saveQueue = _saveQueue
+        .then((_) async {
+          await hunt.save(await _preferencesLoader());
+        })
+        .catchError((Object error) {
+          debugPrint('ATLAS 030 daily hunt save failed: ${error.runtimeType}');
+        });
+    unawaited(_saveQueue);
   }
 
   static double _distanceSquared(
@@ -870,6 +1098,9 @@ class AtlasState extends ChangeNotifier {
     _routePinIds = List.unmodifiable(
       routeList.where((id) => !completedPinList.contains(id)),
     );
+    _routeStopwatch
+      ..stop()
+      ..reset();
     _refreshSelection();
     _persist();
     notifyListeners();
@@ -1065,6 +1296,10 @@ class AtlasState extends ChangeNotifier {
     final collectibleCounts = jsonEncode(_collectibleCounts);
     final scannedWildlife = _scannedWildlifeIds.toList()..sort();
     final spoilerShieldEnabled = _spoilerShieldEnabled;
+    final packId = activeWorldPackId;
+    final unlockedTrophies = _encodeUnlockedTrophies();
+    final completedRoutes = _completedRoutes;
+    final hunt = _dailyHunt;
     _saveQueue = _saveQueue
         .then((_) async {
           final preferences = await _preferencesLoader();
@@ -1079,12 +1314,14 @@ class AtlasState extends ChangeNotifier {
             AppConfig.activeSafehousePreferenceKey,
             safehouseId,
           );
+          if (packId == AppConfig.builtinPackId) {
+            await preferences.setStringList(
+              AppConfig.completedPinIdsPreferenceKey,
+              completedPins,
+            );
+          }
           await preferences.setStringList(
-            AppConfig.completedPinIdsPreferenceKey,
-            completedPins,
-          );
-          await preferences.setStringList(
-            AppConfig.packProgressKey(AppConfig.builtinPackId),
+            AppConfig.packProgressKey(packId),
             completedPins,
           );
           await preferences.setStringList(
@@ -1144,6 +1381,15 @@ class AtlasState extends ChangeNotifier {
               sessionEndEpochMs,
             );
           }
+          await preferences.setString(
+            AppConfig.unlockedTrophiesPreferenceKey,
+            unlockedTrophies,
+          );
+          await preferences.setInt(
+            AppConfig.completedRoutesPreferenceKey,
+            completedRoutes,
+          );
+          if (hunt != null) await hunt.save(preferences);
           await preferences.setInt(
             AppConfig.storageSchemaVersionPreferenceKey,
             AppConfig.storageSchemaVersion,
@@ -1156,6 +1402,12 @@ class AtlasState extends ChangeNotifier {
   }
 
   Future<void> flushPendingSaves() => _saveQueue;
+
+  @override
+  void dispose() {
+    _trophyQueue.dispose();
+    super.dispose();
+  }
 
   static Future<void> _setOrRemove(
     SharedPreferences preferences,

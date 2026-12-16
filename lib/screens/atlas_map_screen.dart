@@ -1,4 +1,6 @@
+import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
+import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
 import 'package:atlas_030/widgets/map/atlas_cartography.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/atlas_map_palette.dart';
@@ -260,7 +262,28 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                       children: [
                         RepaintBoundary(
                           child: CustomPaint(
-                            painter: AtlasTerrainPainter(cartography, detail: _scale >= 1.35),
+                            painter: AtlasTerrainPainter(
+                              cartography,
+                              detail: _scale >= 1.35,
+                              layer: AtlasTerrainLayer.base,
+                            ),
+                          ),
+                        ),
+                        const RepaintBoundary(
+                          child: AtlasArtworkView(
+                            assetPath: AppConfig.worldMapArtworkAsset,
+                            fit: BoxFit.fill,
+                            cacheWidth: 2048,
+                            fallbackBuilder: atlasNoArtwork,
+                          ),
+                        ),
+                        RepaintBoundary(
+                          child: CustomPaint(
+                            painter: AtlasTerrainPainter(
+                              cartography,
+                              detail: _scale >= 1.35,
+                              layer: AtlasTerrainLayer.overlay,
+                            ),
                           ),
                         ),
                         RepaintBoundary(

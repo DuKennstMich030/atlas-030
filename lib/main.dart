@@ -10,6 +10,7 @@ import 'screens/progress_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/session_timer_screen.dart';
 import 'theme/atlas_theme.dart';
+import 'widgets/trophies/trophy_banner_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,6 +32,14 @@ class AtlasApp extends StatelessWidget {
         title: 'ATLAS 030',
         debugShowCheckedModeBanner: false,
         theme: AtlasTheme.dark,
+        // Trophy banners float above every route without blocking taps below.
+        builder: (context, child) => Stack(
+          fit: StackFit.expand,
+          children: [
+            if (child != null) child,
+            TrophyBannerOverlay(queue: state.trophyQueue),
+          ],
+        ),
         home: const AtlasShell(),
       ),
     );

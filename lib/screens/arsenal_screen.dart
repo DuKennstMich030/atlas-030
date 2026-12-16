@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/character_portrait_painter.dart';
+import '../widgets/common/atlas_artwork_view.dart';
 import '../widgets/vehicle_silhouette_painter.dart';
 import 'atlas_widgets.dart';
 
@@ -104,6 +106,7 @@ class ArsenalScreen extends StatelessWidget {
               ('Handling', vehicle.handling),
             ],
             isVehicle: true,
+            artworkId: vehicle.id,
             silhouetteKind: _vehicleSilhouetteKind(vehicle.category),
             lockedChapter: locked ? vehicle.chapterMin : null,
             action: locked
@@ -131,6 +134,7 @@ class ArsenalScreen extends StatelessWidget {
               ('Mobilität', item.mobility),
             ],
             isGear: true,
+            artworkId: item.id,
             lockedChapter: locked ? item.chapterMin : null,
           ));
         }
@@ -275,6 +279,7 @@ class _Entry extends StatelessWidget {
     this.vaultCode,
     this.isVehicle = false,
     this.isGear = false,
+    this.artworkId,
     this.silhouetteKind,
   });
   final IconData icon;
@@ -287,6 +292,7 @@ class _Entry extends StatelessWidget {
   final String? vaultCode;
   final bool isVehicle;
   final bool isGear;
+  final String? artworkId;
   final String? silhouetteKind;
 
   @override
@@ -296,7 +302,8 @@ class _Entry extends StatelessWidget {
       if (!locked && (isVehicle || isGear))
         Padding(
           padding: const EdgeInsets.only(top: 4, right: 12),
-          child: _ItemSilhouette(
+          child: _ItemArtwork(
+            artworkId: artworkId,
             kind: silhouetteKind ?? 'tactical_gear',
           ),
         )
@@ -491,21 +498,57 @@ class _LockedChapterBadge extends StatelessWidget {
       );
 }
 
-class _ItemSilhouette extends StatelessWidget {
-  const _ItemSilhouette({required this.kind});
+/// HD Arsenal art: `arsenal/<item id>.webp`, then `arsenal/<kind>.webp`,
+/// then the vector silhouette.
+class _ItemArtwork extends StatelessWidget {
+  const _ItemArtwork({required this.artworkId, required this.kind});
 
+  final String? artworkId;
   final String kind;
 
+  static const _cacheWidth = 192;
+
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-        child: CustomPaint(
-          size: const Size(52, 42),
-          painter: VehicleSilhouettePainter(
-            kind: kind,
-            color: AtlasColors.accent,
+  Widget build(BuildContext context) {
+    Widget silhouette(BuildContext context) => Center(
+          child: CustomPaint(
+            size: const Size(52, 42),
+            painter: VehicleSilhouettePainter(
+              kind: kind,
+              color: AtlasColors.accent,
+            ),
+          ),
+        );
+    Widget categoryArtwork(BuildContext context) => AtlasArtworkView(
+          assetPath: AppConfig.arsenalArtworkAsset(kind),
+          cacheWidth: _cacheWidth,
+          fallbackBuilder: silhouette,
+        );
+    final id = artworkId;
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AtlasColors.surfaceRaised.withValues(alpha: .55),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AtlasColors.border),
+        ),
+        child: SizedBox(
+          width: 64,
+          height: 52,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: id == null
+                ? categoryArtwork(context)
+                : AtlasArtworkView(
+                    assetPath: AppConfig.arsenalArtworkAsset(id),
+                    cacheWidth: _cacheWidth,
+                    fallbackBuilder: categoryArtwork,
+                  ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 String _vehicleSilhouetteKind(String category) => switch (category) {
