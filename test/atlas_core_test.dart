@@ -430,7 +430,11 @@ void main() {
       ChangeNotifierProvider<AtlasState>.value(
         value: state,
         child: MaterialApp(
-          home: DiscoverScreen(onNavigate: (_, {arsenalSection, targetId}) {}),
+          home: Scaffold(
+            body: DiscoverScreen(
+              onNavigate: (_, {arsenalSection, targetId}) {},
+            ),
+          ),
         ),
       ),
     );
@@ -463,7 +467,11 @@ void main() {
       ChangeNotifierProvider<AtlasState>.value(
         value: state,
         child: MaterialApp(
-          home: DiscoverScreen(onNavigate: (_, {arsenalSection, targetId}) {}),
+          home: Scaffold(
+            body: DiscoverScreen(
+              onNavigate: (_, {arsenalSection, targetId}) {},
+            ),
+          ),
         ),
       ),
     );
