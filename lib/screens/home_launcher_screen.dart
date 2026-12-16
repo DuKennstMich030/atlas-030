@@ -354,6 +354,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
     final selectedEntry = await showModalBottomSheet<AtlasSearchEntry>(
         context: context,
         isScrollControlled: true,
+        useSafeArea: true,
         backgroundColor: AtlasColors.background,
         builder: (sheetContext) => _UnifiedSearchSheet(
           onOpenEntry: (entry) => Navigator.pop(sheetContext, entry),

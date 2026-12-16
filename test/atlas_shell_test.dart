@@ -3,9 +3,11 @@ import 'package:atlas_030/main.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/home_launcher_screen.dart';
 import 'package:atlas_030/screens/atlas_map_screen.dart';
+import 'package:atlas_030/screens/atlas_widgets.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/widgets/launcher_app_icon.dart';
 import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,12 +44,16 @@ void main() {
       for (final (label, heading) in const [
         ('Karte', 'KARTE'),
         ('Codex', 'Codex'),
-        ('Fortschritt', 'GESAMTFORTSCHRITT'),
+        ('Fortschritt', 'GEWICHTETER GESAMTFORTSCHRITT'),
         ('Tresor-Codes', 'Tresor-Codes'),
       ]) {
         await tester.tap(find.text(label));
         await _settleRoute(tester);
-        expect(find.text(heading), findsOneWidget);
+        if (label == 'Tresor-Codes') {
+          expect(find.byKey(const ValueKey('arsenal-8-')), findsOneWidget);
+        } else {
+          expect(find.text(heading), findsOneWidget);
+        }
         expect(find.byIcon(Icons.arrow_back), findsOneWidget);
         expect(find.byType(NavigationBar), findsNothing);
         expect(find.byType(BottomNavigationBar), findsNothing);
@@ -165,9 +171,12 @@ void main() {
 
     await tester.tap(find.text('Führer'));
     await _settleRoute(tester);
-    await tester.tap(find.text('Story-Enden'));
+    final endingsTab = find.text('Story-Enden');
+    await tester.ensureVisible(endingsTab);
+    await tester.tap(endingsTab);
     await _settleRoute(tester);
-    expect(find.textContaining('Gemeinsamer Kurs'), findsOneWidget);
+    final firstEnding = find.textContaining('Gemeinsamer Kurs');
+    expect(firstEnding, findsOneWidget);
     expect(
       find.textContaining('Die Nachbarschaften teilen Karten'),
       findsNothing,
@@ -178,10 +187,16 @@ void main() {
       find.textContaining('Die Nachbarschaften teilen Karten'),
       findsOneWidget,
     );
+    final endingsList = tester.widget<ListView>(
+      find.ancestor(of: firstEnding, matching: find.byType(ListView)),
+    );
     await tester.scrollUntilVisible(
       find.textContaining('Neue Gezeitenkarte'),
       350,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find.descendant(
+        of: find.byWidget(endingsList),
+        matching: find.byType(Scrollable),
+      ),
     );
     expect(find.textContaining('Neue Gezeitenkarte'), findsOneWidget);
     await state.flushPendingSaves();
@@ -190,20 +205,35 @@ void main() {
   testWidgets('collectible set counter updates through plus and minus',
       (tester) async {
     _useHandheldViewport(tester);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (_) => SynchronousFuture<Object?>(null),
+    );
     final state = await _loadState();
     await tester.pumpWidget(AtlasApp(state: state));
 
     await tester.tap(find.text('Fortschritt'));
     await _settleRoute(tester);
     expect(find.text('Verpassbares noch offen'), findsOneWidget);
-    await tester.tap(find.text('Sammelsets'));
+    final setsTab = find.text('Sammelsets');
+    await tester.ensureVisible(setsTab);
+    await tester.tap(setsTab);
     await _settleRoute(tester);
-    expect(find.textContaining('0 / 12'), findsOneWidget);
-    await tester.tap(find.byTooltip('Sammelstand erhöhen').first);
+    expect(find.text('Nordhafen · 0 / 12'), findsOneWidget);
+    final northSet = find.widgetWithText(AtlasCard, 'Marken der Nordmole');
+    final increase = find.descendant(
+      of: northSet,
+      matching: find.byTooltip('Sammelstand erhöhen'),
+    );
+    await tester.ensureVisible(increase);
+    await tester.tap(increase);
     await tester.pump();
     expect(state.collectibleCounts['set_nord'], 1);
-    expect(find.textContaining('1 / 12'), findsOneWidget);
-    await tester.tap(find.byTooltip('Sammelstand verringern').first);
+    expect(find.text('Nordhafen · 1 / 12'), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: northSet,
+      matching: find.byTooltip('Sammelstand verringern'),
+    ));
     await tester.pump();
     expect(state.collectibleCounts['set_nord'], 0);
     await state.flushPendingSaves();
@@ -227,6 +257,24 @@ void main() {
       );
     },
   );
+
+  testWidgets('Taktik-Suche stays below the status bar with the keyboard open',
+      (tester) async {
+    _useHandheldViewport(tester);
+    const statusBarHeight = 48.0;
+    tester.view.padding = const FakeViewPadding(top: statusBarHeight);
+    addTearDown(tester.view.resetPadding);
+    final state = await _loadState();
+    await tester.pumpWidget(AtlasApp(state: state));
+
+    await tester.tap(find.text('Orte, Codes, Fahrzeuge, Aufträge suchen…'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await _settleRoute(tester);
+
+    final heading = find.text('TAKTIK-SUCHE');
+    expect(tester.getTopLeft(heading).dy, greaterThanOrEqualTo(statusBarHeight));
+  });
 
   testWidgets(
     'Taktik-Suche reveals a hidden location in one tap',
@@ -303,6 +351,13 @@ Future<AtlasState> _loadState() async {
   await state.load();
   expect(state.error, isNull);
   return state;
+}
+
+Future<void> _settleRoute(WidgetTester tester) async {
+  // The selected map pin pulses indefinitely, so not all frames settle.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
 }
 
 void _useHandheldViewport(WidgetTester tester) {
