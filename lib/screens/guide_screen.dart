@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/atlas_provider.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/common/atlas_district_banner.dart';
 import 'atlas_widgets.dart';
 
 class GuideScreen extends StatelessWidget {
@@ -169,6 +170,11 @@ class _DistrictGuidesTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    AtlasDistrictBanner(
+                      key: ValueKey('district-banner-${guide.district}'),
+                      district: guide.district,
+                    ),
+                    const SizedBox(height: 10),
                     Text(guide.district,
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 4),

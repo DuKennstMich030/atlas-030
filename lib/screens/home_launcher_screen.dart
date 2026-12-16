@@ -5,6 +5,8 @@ import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
 import '../services/atlas_search_engine.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/common/atlas_district_banner.dart';
+import '../widgets/daily_hunt/daily_hunt_hud_card.dart';
 import '../widgets/launcher_app_icon.dart';
 import '../widgets/world_scene_backdrop.dart';
 
@@ -38,7 +40,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
-    final progress = state.explorerProgress;
+    final rank = state.explorerRank;
     return Scaffold(
       backgroundColor: AtlasColors.background,
       body: Stack(
@@ -59,10 +61,14 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
               const dockHeight = 176.0;
-              final openHeight = (constraints.maxHeight * .57 - 82)
+              final compact = constraints.maxHeight < 800;
+              final sectionGap = compact ? 4.0 : 8.0;
+              // The hunt HUD starts below the upper 55 % so the hero sky and
+              // skyline stay unobstructed; smaller screens scroll the dock.
+              final openHeight = (constraints.maxHeight * .55 - 84)
                   .clamp(12.0, double.infinity).toDouble();
-              final dockGap = (constraints.maxHeight * .43 - 323)
-                  .clamp(12.0, double.infinity).toDouble();
+              final dockGap = (constraints.maxHeight * .45 - 390)
+                  .clamp(sectionGap, double.infinity).toDouble();
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(10),
                 child: Align(
@@ -117,10 +123,6 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                                 fontSize: 11,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            _RankBadge(
-                              label: 'RANG ${progress.level} · ${progress.rank}',
-                            ),
                           ],
                         ),
                       ),
@@ -169,6 +171,20 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     onPointerCancel: (_) => _resetTilt(),
                     child: SizedBox(height: openHeight, width: double.infinity),
                   ),
+                  DailyHuntHudCard(
+                    hunt: state.dailyHuntState,
+                    explorerLevel: rank.level,
+                    rankTitleDe: rank.titleDe,
+                    explorerXp: rank.xp,
+                    levelFraction: rank.levelFraction,
+                    xpToNextLevel: rank.xpToNextLevel,
+                    accent: _themeAccent(state.worldTheme),
+                    onTaskTap: (task) {
+                      final targetId = state.focusDailyHuntTask(task);
+                      widget.onOpen(1, targetId: targetId);
+                    },
+                  ),
+                  SizedBox(height: sectionGap),
                   Material(
                     color: const Color(0xE60B1222),
                     borderRadius: BorderRadius.circular(18),
@@ -176,7 +192,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       borderRadius: BorderRadius.circular(18),
                       onTap: () => _showSearch(context, state),
                       child: Container(
-                        height: 49,
+                        height: compact ? 44 : 49,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
@@ -245,7 +261,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 9),
+                  SizedBox(height: compact ? sectionGap : 9),
                   SizedBox(
                     height: dockHeight,
                     child: PageView(
@@ -519,7 +535,15 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                             .length;
                         return ListTile(
                           key: ValueKey('district-$district'),
-                          leading: const Icon(Icons.place_outlined, color: AtlasColors.accent),
+                          leading: SizedBox(
+                            width: 56,
+                            height: 40,
+                            child: AtlasDistrictBanner(
+                              district: district,
+                              height: 40,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
                           title: Text(district),
                           subtitle: Text(
                             '$found / ${available.length} im Kap. $chapter · ${available.length - found} offen',
@@ -698,33 +722,6 @@ class _StatusPill extends StatelessWidget {
               fontWeight: FontWeight.w800,
               height: 1.35,
             ),
-          ),
-        ),
-      );
-}
-
-class _RankBadge extends StatelessWidget {
-  const _RankBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-        decoration: BoxDecoration(
-          color: AtlasColors.accent.withValues(alpha: .13),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AtlasColors.accent.withValues(alpha: .34)),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AtlasColors.accent,
-            fontSize: 8,
-            fontWeight: FontWeight.w800,
-            letterSpacing: .7,
           ),
         ),
       );

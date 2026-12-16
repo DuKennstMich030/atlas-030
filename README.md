@@ -36,6 +36,25 @@ Ein früherer Kalendertag oder ein Rücksprung um mehr als fünf Minuten hält
 die Wertung an. Die Trophäenwarteschlange zeigt erst nach `completeCurrent()`
 das nächste Ereignis an.
 
+Im Launcher zeigt die Karte **TÄGLICHE JAGD** unterhalb der oberen 55 % der
+Szene die drei Tagesaufgaben, die Jagd-Serie und den Entdeckerrang (Rang 1
+bis 50, 500 XP je Rang). Ein Tipp auf eine Aufgabe öffnet die Karte mit dem
+passenden Bezirks- oder Kategoriefilter. Freigeschaltete Trophäen erscheinen
+nacheinander als Banner am oberen Rand; Tippen oder Wischen nach oben blendet
+das aktuelle Banner sofort aus.
+
+HD-Grafiken sind optional. Fehlt eine Datei, zeichnet die App die
+Vektorgrafik. Unterstützte Pfade (WebP):
+
+- `assets/images/world_map_hd.webp` – Kartengrundlage im Weltraster 1000 × 1000
+- `assets/images/heroes/launcher_sunset.webp`, `launcher_night.webp`,
+  `launcher_lagoon.webp`, `launcher_storm.webp` – die vier Launcher-Welten
+- `assets/images/districts/<bezirk>.webp` mit `nordhafen`, `altstadt_kai`,
+  `korallenbucht`, `industrie_pier`, `lagunen_insel`, `suedkap`
+- `assets/images/arsenal/<id>.webp` je Fahrzeug oder Ausrüstung, ersatzweise
+  je Kategorie `sports_car.webp`, `motorcycle.webp`, `offroader.webp`,
+  `boat.webp` oder `tactical_gear.webp`
+
 Der Vollbild-Launcher hat zwei wischbare Seiten. Unter **Profil & Weltstudio**
 lassen sich die Begleitperson und **Bewegte Szenen (Parallax)** einstellen.
 Die Küstenkarte enthält 90 Orte in sechs Bezirken und bündelt sie beim

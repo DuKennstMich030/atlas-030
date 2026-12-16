@@ -4,6 +4,9 @@ import 'dart:ui' show Picture, PictureRecorder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
+import 'common/atlas_artwork_view.dart';
+
 class WorldSceneBackdrop extends StatefulWidget {
   const WorldSceneBackdrop({
     super.key,
@@ -61,19 +64,49 @@ class _WorldSceneBackdropState extends State<WorldSceneBackdrop>
   @override
   Widget build(BuildContext context) => TickerMode(
         enabled: widget.isVisible,
-        child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _WorldScenePainter(
-              theme: widget.theme,
-              weather: widget.weather,
-              animation: _scene,
-              movingScenes: widget.movingScenes,
-              pages: widget.pages,
-              tilt: widget.tilt,
-              layers: _layers,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+                final cacheWidth = constraints.maxWidth.isFinite
+                    ? (constraints.maxWidth * ratio).round().clamp(64, 2048).toInt()
+                    : null;
+                return AtlasArtworkView(
+                  assetPath: AppConfig.launcherHeroArtworkAsset(widget.theme),
+                  cacheWidth: cacheWidth,
+                  fallbackBuilder: (context) => RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _WorldScenePainter(
+                        theme: widget.theme,
+                        animation: _scene,
+                        movingScenes: widget.movingScenes,
+                        pages: widget.pages,
+                        tilt: widget.tilt,
+                        layers: _layers,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                );
+              },
             ),
-            child: const SizedBox.expand(),
-          ),
+            if (widget.weather != 'Keine')
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _WeatherPainter(
+                      theme: widget.theme,
+                      weather: widget.weather,
+                      animation: _scene,
+                      movingScenes: widget.movingScenes,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+          ],
         ),
       );
 }
@@ -181,7 +214,6 @@ const _weatherParticles = <_WeatherParticle>[
 class _WorldScenePainter extends CustomPainter {
   _WorldScenePainter({
     required this.theme,
-    required this.weather,
     required this.animation,
     required this.movingScenes,
     required this.pages,
@@ -190,7 +222,6 @@ class _WorldScenePainter extends CustomPainter {
   }) : super(repaint: movingScenes ? Listenable.merge([animation, pages, tilt]) : null);
 
   final String theme;
-  final String weather;
   final Animation<double> animation;
   final bool movingScenes;
   final PageController? pages;
@@ -229,7 +260,6 @@ class _WorldScenePainter extends CustomPainter {
       canvas.restore();
     }
     _paintWater(canvas, size, palette, phase);
-    _paintWeather(canvas, size, palette, phase);
   }
 
   void _paintSky(Canvas canvas, Size size, _ScenePalette palette) {
@@ -411,6 +441,34 @@ class _WorldScenePainter extends CustomPainter {
     }
   }
 
+  @override
+  bool shouldRepaint(covariant _WorldScenePainter oldDelegate) =>
+      theme != oldDelegate.theme ||
+      movingScenes != oldDelegate.movingScenes ||
+      pages != oldDelegate.pages || tilt != oldDelegate.tilt;
+}
+
+/// Weather particles stay above both the HD hero artwork and its fallback.
+class _WeatherPainter extends CustomPainter {
+  _WeatherPainter({
+    required this.theme,
+    required this.weather,
+    required this.animation,
+    required this.movingScenes,
+  }) : super(repaint: movingScenes ? animation : null);
+
+  final String theme;
+  final String weather;
+  final Animation<double> animation;
+  final bool movingScenes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final palette = _palettes[theme] ?? _palettes.values.first;
+    _paintWeather(canvas, size, palette, movingScenes ? animation.value : 0.0);
+  }
+
   void _paintWeather(
     Canvas canvas,
     Size size,
@@ -445,8 +503,9 @@ class _WorldScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _WorldScenePainter oldDelegate) =>
-      theme != oldDelegate.theme || weather != oldDelegate.weather ||
+  bool shouldRepaint(covariant _WeatherPainter oldDelegate) =>
+      theme != oldDelegate.theme ||
+      weather != oldDelegate.weather ||
       movingScenes != oldDelegate.movingScenes ||
-      pages != oldDelegate.pages || tilt != oldDelegate.tilt;
+      animation != oldDelegate.animation;
 }

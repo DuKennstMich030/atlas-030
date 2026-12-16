@@ -28,6 +28,21 @@ class AppConfig {
   static const collectiblesCatalogAsset = 'assets/data/collectible_sets.json';
   static const guideCatalogAsset = 'assets/data/guide.json';
 
+  static const worldMapArtworkAsset = 'assets/images/world_map_hd.webp';
+  static const launcherHeroArtworkAssets = <String, String>{
+    'Küsten-Sonnenuntergang': 'assets/images/heroes/launcher_sunset.webp',
+    'Neon-Hafen bei Nacht': 'assets/images/heroes/launcher_night.webp',
+    'Korallenbucht-Lagune': 'assets/images/heroes/launcher_lagoon.webp',
+    'Südkap-Sturm': 'assets/images/heroes/launcher_storm.webp',
+  };
+  static String launcherHeroArtworkAsset(String theme) =>
+      launcherHeroArtworkAssets[theme] ??
+      launcherHeroArtworkAssets.values.first;
+  static String districtArtworkAsset(String districtId) =>
+      'assets/images/districts/$districtId.webp';
+  static String arsenalArtworkAsset(String assetKey) =>
+      'assets/images/arsenal/$assetKey.webp';
+
   static const completedPinIdsPreferenceKey = 'atlas.completed_pin_ids';
   static const completedContractIdsPreferenceKey =
       'atlas.completed_contract_ids';
@@ -55,6 +70,7 @@ class AppConfig {
   static const unlockedTrophiesPreferenceKey = 'atlas_unlocked_trophies_json';
   static const clockWatermarkPreferenceKey = 'atlas_clock_watermark_ms';
   static const streamerHudPreferenceKey = 'atlas_streamer_hud_enabled';
+  static const completedRoutesPreferenceKey = 'atlas_completed_routes_count';
 
   static String packProgressKey(String packId) => 'atlas_pack_progress__$packId';
 }

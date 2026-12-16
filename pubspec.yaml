@@ -22,3 +22,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/
+    - assets/images/
+    - assets/images/heroes/
+    - assets/images/districts/
+    - assets/images/arsenal/
