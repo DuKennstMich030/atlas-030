@@ -74,36 +74,42 @@ class DailyHuntHudCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
+                    // Loose constraints keep the FittedBox from growing taller
+                    // than its content on wide screens.
+                    child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'TÄGLICHE JAGD',
-                            maxLines: 1,
-                            softWrap: false,
-                            style: TextStyle(
-                              color: _text,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1,
+                      heightFactor: 1,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'TÄGLICHE JAGD',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                color: _text,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 5),
-                          _HudPill(
-                            key: const ValueKey('daily-hunt-completion'),
-                            label: '$completed / 3',
-                            color: cleared ? _done : accent,
-                          ),
-                          const SizedBox(width: 4),
-                          _HudPill(
-                            key: const ValueKey('daily-hunt-streak'),
-                            label: '${hunt.streakDays}T Serie',
-                            color: _amber,
-                          ),
-                        ],
+                            const SizedBox(width: 5),
+                            _HudPill(
+                              key: const ValueKey('daily-hunt-completion'),
+                              label: '$completed / 3',
+                              color: cleared ? _done : accent,
+                            ),
+                            const SizedBox(width: 4),
+                            _HudPill(
+                              key: const ValueKey('daily-hunt-streak'),
+                              label: '${hunt.streakDays}T Serie',
+                              color: _amber,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
