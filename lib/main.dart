@@ -6,7 +6,10 @@ import 'providers/atlas_provider.dart';
 import 'screens/arsenal_screen.dart';
 import 'screens/atlas_map_screen.dart';
 import 'screens/discover_screen.dart';
+import 'screens/home_launcher_screen.dart';
 import 'screens/progress_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/session_timer_screen.dart';
 import 'theme/atlas_theme.dart';
 
 Future<void> main() async {
@@ -43,7 +46,7 @@ class AtlasShell extends StatefulWidget {
 }
 
 class _AtlasShellState extends State<AtlasShell> {
-  int _selectedIndex = 0;
+  int _selectedIndex = 4;
   int _arsenalSection = 0;
   String? _arsenalTargetId;
 
@@ -60,26 +63,46 @@ class _AtlasShellState extends State<AtlasShell> {
       body: SafeArea(
         bottom: false,
         child: IndexedStack(index: _selectedIndex, children: [
-          DiscoverScreen(onNavigate: (tab, {int? arsenalSection, String? targetId}) {
-            setState(() {
-              _selectedIndex = tab;
-              if (arsenalSection != null) _arsenalSection = arsenalSection;
-              _arsenalTargetId = targetId;
-            });
-          }),
-          AtlasMapScreen(isActive: _selectedIndex == 1),
-          const ProgressScreen(),
+          DiscoverScreen(
+            onNavigate: (tab, {int? arsenalSection, String? targetId}) {
+              setState(() {
+                _selectedIndex = tab;
+                if (arsenalSection != null) _arsenalSection = arsenalSection;
+                _arsenalTargetId = targetId;
+              });
+            },
+            onBackDeck: _returnToDeck,
+          ),
+          AtlasMapScreen(isActive: _selectedIndex == 1, onBackDeck: _returnToDeck),
+          ProgressScreen(onBackDeck: _returnToDeck),
           ArsenalScreen(
             section: _arsenalSection,
             targetId: _arsenalTargetId,
+            onBackDeck: _returnToDeck,
             onSectionChanged: (section) => setState(() {
               _arsenalSection = section;
               _arsenalTargetId = null;
             }),
           ),
+          HomeLauncherScreen(
+            isVisible: _selectedIndex == 4,
+            onOpen: (screen, {int? arsenalSection}) {
+              setState(() {
+                _selectedIndex = screen;
+                if (arsenalSection != null) _arsenalSection = arsenalSection;
+                _arsenalTargetId = null;
+              });
+            },
+          ),
+          SessionTimerScreen(
+            isVisible: _selectedIndex == 5,
+            onBackDeck: _returnToDeck,
+          ),
+          ProfileScreen(onBackDeck: _returnToDeck),
         ]),
       ),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: _selectedIndex <= 3
+          ? SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Center(
@@ -129,9 +152,12 @@ class _AtlasShellState extends State<AtlasShell> {
             ),
           ),
         ),
-      ),
+      )
+          : null,
     );
   }
+
+  void _returnToDeck() => setState(() => _selectedIndex = 4);
 }
 
 class _NavigationItem extends StatelessWidget {

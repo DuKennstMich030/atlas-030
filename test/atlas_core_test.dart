@@ -9,6 +9,7 @@ import 'package:atlas_030/screens/arsenal_screen.dart';
 import 'package:atlas_030/screens/discover_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/atlas_search_engine.dart';
+import 'package:atlas_030/services/atlas_world_settings.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,21 @@ void main() {
     expect(formatAtlasStat(54.5), '54.5');
   });
 
+  test('session countdown uses the persisted end timestamp', () {
+    expect(
+      atlasSessionRemainingSeconds(endEpochMs: 12500, nowEpochMs: 1000),
+      12,
+    );
+    expect(
+      atlasSessionRemainingSeconds(endEpochMs: 1000, nowEpochMs: 1000),
+      0,
+    );
+    expect(
+      atlasSessionRemainingSeconds(endEpochMs: 500, nowEpochMs: 1000),
+      0,
+    );
+  });
+
   test('screen-space label collision guard keeps the first priority', () {
     final visible = suppressAtlasLabelCollisions(
       [
@@ -52,6 +68,42 @@ void main() {
     );
 
     expect(visible, [1, 2]);
+  });
+
+  test('map pin clustering is discrete and world projection is consistent', () {
+    const points = [
+      AtlasMapPoint(
+        id: 'shore-1',
+        label: 'Ufer eins',
+        category: 'landmark',
+        x: .20,
+        y: .30,
+        kind: AtlasMapPointKind.pin,
+      ),
+      AtlasMapPoint(
+        id: 'shore-2',
+        label: 'Ufer zwei',
+        category: 'intel',
+        x: .22,
+        y: .31,
+        kind: AtlasMapPointKind.pin,
+      ),
+    ];
+    final clusters = clusterAtlasMapPoints(
+      points,
+      zoomBucket: atlasMapZoomBucket(1.2),
+    );
+    expect(atlasMapZoomBucket(1.59), 0);
+    expect(atlasMapZoomBucket(1.6), 1);
+    expect(clusters.single.count, 2);
+
+    final coordinate = projectAtlasWorldCoordinate(
+      const Offset(.2382857143, .4268571429),
+    );
+    expect(coordinate.formatted, '-3664, 1024');
+    for (final cluster in clusters) {
+      cluster.labelPainter.dispose();
+    }
   });
 
   test('map pin labels stay hidden in overview and prioritize selection', () {
@@ -205,6 +257,28 @@ void main() {
     state.dispose();
   });
 
+  test('world theme, player profile, and session target persist', () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = AtlasState(repository: _fixtureRepository());
+    await first.load();
+    first.setPlayerName('Küstenläufer');
+    first.setWorldTheme(atlasWorldThemes[1]);
+    first.setWeatherEffect(atlasWeatherEffects[2]);
+    first.setAvatarEmblem(atlasAvatarEmblems[3]);
+    first.setSessionEndEpochMs(1893456000000);
+    await first.flushPendingSaves();
+
+    final restored = AtlasState(repository: _fixtureRepository());
+    await restored.load();
+    expect(restored.playerName, 'Küstenläufer');
+    expect(restored.worldTheme, atlasWorldThemes[1]);
+    expect(restored.weatherEffect, atlasWeatherEffects[2]);
+    expect(restored.avatarEmblem, atlasAvatarEmblems[3]);
+    expect(restored.sessionEndEpochMs, 1893456000000);
+    first.dispose();
+    restored.dispose();
+  });
+
   test('a newer storage schema is not overwritten', () async {
     final futureVersion = AppConfig.storageSchemaVersion + 1;
     SharedPreferences.setMockInitialValues({
@@ -318,6 +392,11 @@ void main() {
     first.setActiveChapter(3);
     first.setActiveVehicle('v01');
     first.setActiveSafehouse('s01');
+    first.setPlayerName('Hafenkartograf');
+    first.setWorldTheme(atlasWorldThemes[2]);
+    first.setWeatherEffect(atlasWeatherEffects[1]);
+    first.setAvatarEmblem(atlasAvatarEmblems[2]);
+    first.setSessionEndEpochMs(1893456000000);
     first.togglePinCompleted('p01');
     first.toggleContractCompleted('ct01');
     first.addRoutePin('p02');
@@ -333,6 +412,11 @@ void main() {
     expect(restored.completedPinIds, contains('p01'));
     expect(restored.completedContractIds, contains('ct01'));
     expect(restored.routePinIds, ['p02']);
+    expect(restored.playerName, 'Hafenkartograf');
+    expect(restored.worldTheme, atlasWorldThemes[2]);
+    expect(restored.weatherEffect, atlasWeatherEffects[1]);
+    expect(restored.avatarEmblem, atlasAvatarEmblems[2]);
+    expect(restored.sessionEndEpochMs, 1893456000000);
     first.dispose();
     restored.dispose();
   });

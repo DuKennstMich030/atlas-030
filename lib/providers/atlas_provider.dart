@@ -17,6 +17,7 @@ import '../models/atlas_safehouse.dart';
 import '../models/atlas_vehicle.dart';
 import '../services/atlas_repository.dart';
 import '../services/atlas_search_engine.dart';
+import '../services/atlas_world_settings.dart';
 
 export '../models/atlas_chapter.dart';
 export '../models/atlas_code.dart';
@@ -67,6 +68,11 @@ class AtlasState extends ChangeNotifier {
   String? _districtFilter;
   String _query = '';
   int _activeChapter = 1;
+  String _playerName = 'Wegfinder';
+  String _worldTheme = atlasWorldThemes.first;
+  String _weatherEffect = atlasWeatherEffects.first;
+  String _avatarEmblem = atlasAvatarEmblems.first;
+  int? _sessionEndEpochMs;
   double _viewportCenterX = 0.5;
   double _viewportCenterY = 0.5;
   bool _isLoading = false;
@@ -90,6 +96,11 @@ class AtlasState extends ChangeNotifier {
   String? get districtFilter => _districtFilter;
   String get query => _query;
   int get activeChapter => _activeChapter;
+  String get playerName => _playerName;
+  String get worldTheme => _worldTheme;
+  String get weatherEffect => _weatherEffect;
+  String get avatarEmblem => _avatarEmblem;
+  int? get sessionEndEpochMs => _sessionEndEpochMs;
   bool get isLoading => _isLoading;
   Object? get error => _error;
   int get hiddenCount => _currentSearch.hiddenCount;
@@ -254,6 +265,23 @@ class AtlasState extends ChangeNotifier {
           preferences.getString(AppConfig.activeVehiclePreferenceKey);
       _activeSafehouseId =
           preferences.getString(AppConfig.activeSafehousePreferenceKey);
+      _playerName = _validPlayerName(
+        preferences.getString(AppConfig.playerNamePreferenceKey),
+      );
+      _worldTheme = _validChoice(
+        preferences.getString(AppConfig.worldThemePreferenceKey),
+        atlasWorldThemes,
+      );
+      _weatherEffect = _validChoice(
+        preferences.getString(AppConfig.weatherEffectPreferenceKey),
+        atlasWeatherEffects,
+      );
+      _avatarEmblem = _validChoice(
+        preferences.getString(AppConfig.avatarEmblemPreferenceKey),
+        atlasAvatarEmblems,
+      );
+      _sessionEndEpochMs =
+          preferences.getInt(AppConfig.sessionEndEpochMsPreferenceKey);
       _routePinIds = _validRoute(
         preferences.getStringList(AppConfig.routePinIdsPreferenceKey) ??
             const <String>[],
@@ -295,6 +323,44 @@ class AtlasState extends ChangeNotifier {
     if (next == _activeChapter) return;
     _activeChapter = next;
     _refreshSelection();
+    _persist();
+    notifyListeners();
+  }
+
+  void setPlayerName(String value) {
+    final next = _validPlayerName(value);
+    if (_playerName == next) return;
+    _playerName = next;
+    _persist();
+    notifyListeners();
+  }
+
+  void setWorldTheme(String value) {
+    if (!atlasWorldThemes.contains(value) || _worldTheme == value) return;
+    _worldTheme = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setWeatherEffect(String value) {
+    if (!atlasWeatherEffects.contains(value) || _weatherEffect == value) {
+      return;
+    }
+    _weatherEffect = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setAvatarEmblem(String value) {
+    if (!atlasAvatarEmblems.contains(value) || _avatarEmblem == value) return;
+    _avatarEmblem = value;
+    _persist();
+    notifyListeners();
+  }
+
+  void setSessionEndEpochMs(int? value) {
+    if (_sessionEndEpochMs == value) return;
+    _sessionEndEpochMs = value;
     _persist();
     notifyListeners();
   }
@@ -425,6 +491,11 @@ class AtlasState extends ChangeNotifier {
       'completedPinIds': (_completedPinIds.toList()..sort()),
       'completedContractIds': (_completedContractIds.toList()..sort()),
       'routePinIds': _routePinIds,
+      'playerName': _playerName,
+      'worldTheme': _worldTheme,
+      'weatherEffect': _weatherEffect,
+      'avatarEmblem': _avatarEmblem,
+      'sessionEndEpochMs': _sessionEndEpochMs,
     });
   }
 
@@ -434,7 +505,7 @@ class AtlasState extends ChangeNotifier {
       throw const FormatException('Backup must be a JSON object.');
     }
     final backup = Map<String, Object?>.from(decoded);
-    const expectedKeys = {
+    const requiredKeys = {
       'version',
       'activeChapter',
       'activeVehicleId',
@@ -443,8 +514,15 @@ class AtlasState extends ChangeNotifier {
       'completedContractIds',
       'routePinIds',
     };
-    if (backup.keys.toSet().difference(expectedKeys).isNotEmpty ||
-        expectedKeys.difference(backup.keys.toSet()).isNotEmpty) {
+    const optionalKeys = {
+      'playerName',
+      'worldTheme',
+      'weatherEffect',
+      'avatarEmblem',
+      'sessionEndEpochMs',
+    };
+    if (backup.keys.toSet().difference({...requiredKeys, ...optionalKeys}).isNotEmpty ||
+        requiredKeys.difference(backup.keys.toSet()).isNotEmpty) {
       throw const FormatException('Backup has an invalid schema.');
     }
     if (backup['version'] is! int ||
@@ -487,12 +565,41 @@ class AtlasState extends ChangeNotifier {
     if (importedSafehouseId != null && importedValidSafehouse == null) {
       throw const FormatException('Backup safehouse is unknown or locked.');
     }
+    final importedName = backup.containsKey('playerName')
+        ? _validatedBackupName(backup['playerName'])
+        : _playerName;
+    final importedTheme = _validatedBackupChoice(
+      backup,
+      'worldTheme',
+      atlasWorldThemes,
+      _worldTheme,
+    );
+    final importedWeather = _validatedBackupChoice(
+      backup,
+      'weatherEffect',
+      atlasWeatherEffects,
+      _weatherEffect,
+    );
+    final importedAvatar = _validatedBackupChoice(
+      backup,
+      'avatarEmblem',
+      atlasAvatarEmblems,
+      _avatarEmblem,
+    );
+    final importedSessionEnd = backup.containsKey('sessionEndEpochMs')
+        ? _validatedBackupTimestamp(backup['sessionEndEpochMs'])
+        : _sessionEndEpochMs;
 
     _activeChapter = importedChapter;
     _completedPinIds = Set.unmodifiable(completedPinList);
     _completedContractIds = Set.unmodifiable(completedContractList);
     _activeVehicleId = importedValidVehicle;
     _activeSafehouseId = importedValidSafehouse;
+    _playerName = importedName;
+    _worldTheme = importedTheme;
+    _weatherEffect = importedWeather;
+    _avatarEmblem = importedAvatar;
+    _sessionEndEpochMs = importedSessionEnd;
     _routePinIds = List.unmodifiable(
       routeList.where((id) => !completedPinList.contains(id)),
     );
@@ -586,6 +693,45 @@ class AtlasState extends ChangeNotifier {
     return cleaned == null || cleaned.isEmpty ? null : cleaned;
   }
 
+  static String _validPlayerName(String? value) {
+    final cleaned = value?.trim();
+    return cleaned == null || cleaned.isEmpty
+        ? 'Wegfinder'
+        : String.fromCharCodes(cleaned.runes.take(24));
+  }
+
+  static String _validatedBackupName(Object? value) {
+    if (value is! String || value.trim().isEmpty || value.runes.length > 24) {
+      throw const FormatException('Backup playerName is invalid.');
+    }
+    return value.trim();
+  }
+
+  static String _validChoice(String? value, List<String> choices) =>
+      choices.contains(value) ? value! : choices.first;
+
+  static String _validatedBackupChoice(
+    Map<String, Object?> backup,
+    String key,
+    List<String> choices,
+    String fallback,
+  ) {
+    if (!backup.containsKey(key)) return fallback;
+    final value = backup[key];
+    if (value is! String || !choices.contains(value)) {
+      throw FormatException('Backup "$key" is invalid.');
+    }
+    return value;
+  }
+
+  static int? _validatedBackupTimestamp(Object? value) {
+    if (value == null) return null;
+    if (value is! int || value < 0) {
+      throw const FormatException('Backup sessionEndEpochMs is invalid.');
+    }
+    return value;
+  }
+
   static List<String> _readIdList(Map<String, Object?> data, String key) {
     final value = data[key];
     if (value is! List || value.any((element) => element is! String)) {
@@ -612,6 +758,11 @@ class AtlasState extends ChangeNotifier {
     final completedPins = _completedPinIds.toList()..sort();
     final completedContracts = _completedContractIds.toList()..sort();
     final route = List<String>.from(_routePinIds);
+    final playerName = _playerName;
+    final worldTheme = _worldTheme;
+    final weatherEffect = _weatherEffect;
+    final avatarEmblem = _avatarEmblem;
+    final sessionEndEpochMs = _sessionEndEpochMs;
     _saveQueue = _saveQueue
         .then((_) async {
           final preferences = await _preferencesLoader();
@@ -638,6 +789,32 @@ class AtlasState extends ChangeNotifier {
             AppConfig.routePinIdsPreferenceKey,
             route,
           );
+          await preferences.setString(
+            AppConfig.playerNamePreferenceKey,
+            playerName,
+          );
+          await preferences.setString(
+            AppConfig.worldThemePreferenceKey,
+            worldTheme,
+          );
+          await preferences.setString(
+            AppConfig.weatherEffectPreferenceKey,
+            weatherEffect,
+          );
+          await preferences.setString(
+            AppConfig.avatarEmblemPreferenceKey,
+            avatarEmblem,
+          );
+          if (sessionEndEpochMs == null) {
+            await preferences.remove(
+              AppConfig.sessionEndEpochMsPreferenceKey,
+            );
+          } else {
+            await preferences.setInt(
+              AppConfig.sessionEndEpochMsPreferenceKey,
+              sessionEndEpochMs,
+            );
+          }
           await preferences.setInt(
             AppConfig.storageSchemaVersionPreferenceKey,
             AppConfig.storageSchemaVersion,

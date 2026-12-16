@@ -13,6 +13,8 @@ class AtlasVectorPainter extends CustomPainter {
     required this.portStructures,
     required this.buildings,
     required this.labels,
+    required this.clusters,
+    required this.gridLabels,
     required this.scale,
     this.selectedPinId,
   });
@@ -25,6 +27,8 @@ class AtlasVectorPainter extends CustomPainter {
   final List<Path> portStructures;
   final List<Path> buildings;
   final List<AtlasMapLabel> labels;
+  final List<AtlasMapCluster> clusters;
+  final List<AtlasMapGridLabel> gridLabels;
   final double scale;
   final String? selectedPinId;
 
@@ -36,6 +40,13 @@ class AtlasVectorPainter extends CustomPainter {
       Paint()..color = AtlasMapPalette.ocean,
     );
     _paintOceanGrid(canvas, size);
+    for (final label in gridLabels) {
+      canvas.save();
+      canvas.translate(label.x * size.width, label.y * size.height);
+      canvas.scale(1 / mapScale);
+      label.textPainter.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
 
     final contourPaint = Paint()
       ..color = AtlasMapPalette.bathymetry.withValues(alpha: 0.58)
@@ -129,7 +140,9 @@ class AtlasVectorPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5 / mapScale;
     for (final point in points) {
-      final offset = Offset(point.x * size.width, point.y * size.height);
+      final world = projectAtlasWorldCoordinate(Offset(point.x, point.y));
+      final normalized = world.toNormalized();
+      final offset = Offset(normalized.dx * size.width, normalized.dy * size.height);
       final isSelected =
           point.kind == AtlasMapPointKind.pin && point.id == selectedPinId;
       final paint = switch (point.kind) {
@@ -165,6 +178,36 @@ class AtlasVectorPainter extends CustomPainter {
         );
       }
 
+    }
+    for (final cluster in clusters) {
+      final center = Offset(cluster.x * size.width, cluster.y * size.height);
+      final radius = 13 / mapScale;
+      final accent = _categoryColor(cluster.category);
+      canvas.drawCircle(
+        center,
+        radius + 3 / mapScale,
+        Paint()..color = accent.withValues(alpha: .18),
+      );
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2 / mapScale,
+      );
+      canvas.drawCircle(
+        center,
+        radius - 3 / mapScale,
+        Paint()..color = const Color(0xFFE6F5FF),
+      );
+      cluster.labelPainter.paint(
+        canvas,
+        Offset(
+          center.dx - cluster.labelPainter.width / 2,
+          center.dy - cluster.labelPainter.height / 2,
+        ),
+      );
     }
     for (final label in labels) {
       _paintLabel(canvas, label, mapScale);
@@ -249,6 +292,8 @@ class AtlasVectorPainter extends CustomPainter {
       !identical(portStructures, oldDelegate.portStructures) ||
       !identical(buildings, oldDelegate.buildings) ||
       !identical(labels, oldDelegate.labels) ||
+      !identical(clusters, oldDelegate.clusters) ||
+      !identical(gridLabels, oldDelegate.gridLabels) ||
       scale != oldDelegate.scale ||
       selectedPinId != oldDelegate.selectedPinId;
 }

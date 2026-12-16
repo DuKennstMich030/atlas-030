@@ -11,9 +11,10 @@ import '../theme/atlas_theme.dart';
 import 'atlas_widgets.dart';
 
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, required this.onNavigate});
+  const DiscoverScreen({super.key, required this.onNavigate, this.onBackDeck});
 
   final void Function(int tab, {int? arsenalSection, String? targetId}) onNavigate;
+  final VoidCallback? onBackDeck;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -90,6 +91,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       eyebrow: 'ATLAS 030 / ÜBERSICHT',
       title: 'Entdecken',
       subtitle: 'Dein Begleiter für die Erkundung.',
+      onBackDeck: widget.onBackDeck,
       children: [
         AtlasCard(
           padding: EdgeInsets.zero,

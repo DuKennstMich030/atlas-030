@@ -9,12 +9,14 @@ class AtlasPage extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
+    this.onBackDeck,
   });
 
   final String eyebrow;
   final String title;
   final String subtitle;
   final List<Widget> children;
+  final VoidCallback? onBackDeck;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +31,17 @@ class AtlasPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (onBackDeck != null) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: onBackDeck,
+                          icon: const Icon(Icons.arrow_back, size: 17),
+                          label: const Text('Zum Taktik-Deck'),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
                     Text(eyebrow.toUpperCase(), style: const TextStyle(color: AtlasColors.accent, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 2)),
                     const SizedBox(height: 8),
                     Text(title, style: Theme.of(context).textTheme.headlineMedium),
