@@ -70,6 +70,12 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > android/app/release-keystore.jks
           keytool -list -keystore android/app/release-keystore.jks \
             -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          if ! keytool -certreq -keystore android/app/release-keystore.jks \
+            -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+            -alias "$KEY_ALIAS" -file /dev/null >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEY_PASSWORD cannot unlock the private key for ANDROID_KEY_ALIAS. Update the signing secrets."
+            exit 1
+          fi
           python3 - <<'PY'
           import os
           import re
