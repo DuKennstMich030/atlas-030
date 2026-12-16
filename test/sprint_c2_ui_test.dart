@@ -158,6 +158,12 @@ void main() {
       );
     }
 
+    testWidgets('can unmount before presenting a trophy', (tester) async {
+      await pumpOverlay(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('presents Bronze then Silber one at a time and hides when empty',
         (tester) async {
       await pumpOverlay(tester);
@@ -190,9 +196,11 @@ void main() {
       ]);
       expect(presented, [bronze.id, silver.id]);
 
-      // The single controller completes the lifecycle on its own.
-      await tester.pump(TrophyBannerOverlay.presentationDuration);
-      await tester.pump();
+      // Flutter reports completion on the first tick past the duration.
+      await tester.pump(
+        TrophyBannerOverlay.presentationDuration +
+            const Duration(milliseconds: 1),
+      );
       expect(queue.currentEvent, isNull);
       expect(find.byKey(_bannerKey), findsNothing);
       expect(tester.takeException(), isNull);
@@ -536,7 +544,7 @@ void main() {
       final hud = find.byKey(const ValueKey('daily-hunt-hud'));
       expect(hud, findsOneWidget);
       expect(tester.getTopLeft(hud).dy, greaterThanOrEqualTo(780 * .55));
-      expect(tester.getCenter(find.text('Führer')).dy, lessThan(780));
+      expect(tester.getRect(find.text('Führer')).bottom, lessThanOrEqualTo(780));
       expect(find.byType(TrophyBannerOverlay), findsOneWidget);
       expect(
         find.byWidgetPredicate(

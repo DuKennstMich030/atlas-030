@@ -43,12 +43,7 @@ class _TrophyBannerOverlayState extends State<TrophyBannerOverlay>
   static const _sweepMs = 1100.0;
   static const _echoPulseMs = 140.0;
 
-  late final AnimationController _controller = AnimationController(
-    duration: TrophyBannerOverlay.presentationDuration,
-    vsync: this,
-  )
-    ..addListener(_handleTick)
-    ..addStatusListener(_handleStatus);
+  late final AnimationController _controller;
 
   late final Animation<Offset> _slide = TweenSequence<Offset>([
     TweenSequenceItem(
@@ -101,6 +96,12 @@ class _TrophyBannerOverlayState extends State<TrophyBannerOverlay>
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(
+      duration: TrophyBannerOverlay.presentationDuration,
+      vsync: this,
+    )
+      ..addListener(_handleTick)
+      ..addStatusListener(_handleStatus);
     widget.queue.addListener(_handleQueueChanged);
     final current = widget.queue.currentEvent;
     if (current != null) {

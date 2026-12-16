@@ -61,12 +61,14 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
               const dockHeight = 176.0;
+              final compact = constraints.maxHeight < 800;
+              final sectionGap = compact ? 4.0 : 8.0;
               // The hunt HUD starts below the upper 55 % so the hero sky and
               // skyline stay unobstructed; smaller screens scroll the dock.
               final openHeight = (constraints.maxHeight * .55 - 84)
                   .clamp(12.0, double.infinity).toDouble();
               final dockGap = (constraints.maxHeight * .45 - 390)
-                  .clamp(8.0, double.infinity).toDouble();
+                  .clamp(sectionGap, double.infinity).toDouble();
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(10),
                 child: Align(
@@ -182,7 +184,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       widget.onOpen(1, targetId: targetId);
                     },
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: sectionGap),
                   Material(
                     color: const Color(0xE60B1222),
                     borderRadius: BorderRadius.circular(18),
@@ -190,7 +192,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       borderRadius: BorderRadius.circular(18),
                       onTap: () => _showSearch(context, state),
                       child: Container(
-                        height: 49,
+                        height: compact ? 44 : 49,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
@@ -259,7 +261,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 9),
+                  SizedBox(height: compact ? sectionGap : 9),
                   SizedBox(
                     height: dockHeight,
                     child: PageView(
