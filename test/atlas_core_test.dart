@@ -5,11 +5,15 @@ import 'dart:ui' show Rect, Size;
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
+import 'package:atlas_030/screens/arsenal_screen.dart';
+import 'package:atlas_030/screens/discover_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/atlas_search_engine.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -361,6 +365,135 @@ void main() {
     );
     expect(state.activeChapter, 2);
     state.dispose();
+  });
+
+  testWidgets('unlocked Arsenal cards show each stat once and integer speed',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AtlasState>.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ArsenalScreen(
+              section: 0,
+              onSectionChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Sportwagen · 100 km/h'), findsOneWidget);
+    expect(find.textContaining('100.0 km/h'), findsNothing);
+    expect(find.text('Tempo 50'), findsOneWidget);
+    expect(find.text('Beschleunigung 50'), findsOneWidget);
+    expect(find.text('Handling 50'), findsOneWidget);
+    expect(
+      find.text('Tempo 50 · Beschleunigung 50 · Handling 50'),
+      findsNothing,
+    );
+    expect(find.byType(FractionallySizedBox), findsNWidgets(3));
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AtlasState>.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ArsenalScreen(
+              section: 1,
+              onSectionChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Kraft 50'), findsOneWidget);
+    expect(find.text('Kontrolle 50'), findsOneWidget);
+    expect(find.text('Mobilität 50'), findsOneWidget);
+    expect(
+      find.text('Kraft 50 · Kontrolle 50 · Mobilität 50'),
+      findsNothing,
+    );
+    expect(find.byType(FractionallySizedBox), findsNWidgets(3));
+  });
+
+  testWidgets('search reveals a Story-Shield action with no visible matches',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AtlasState>.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: DiscoverScreen(
+              onNavigate: (_, {arsenalSection, targetId}) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Pin 7');
+    await tester.pumpAndSettle();
+
+    expect(state.allSearchResults, isEmpty);
+    expect(state.allCatalogHiddenCount, 1);
+    expect(find.text('1 passender Eintrag ist in späteren Kapiteln verborgen.'),
+        findsOneWidget);
+    expect(find.text('In Kap. 5 anzeigen'), findsOneWidget);
+    expect(find.text('Keine Orte gefunden'), findsNothing);
+
+    final unlockButton = find.text('In Kap. 5 anzeigen');
+    await tester.ensureVisible(unlockButton);
+    await tester.pumpAndSettle();
+    await tester.tap(unlockButton);
+    await tester.pumpAndSettle();
+    await state.flushPendingSaves();
+
+    expect(state.activeChapter, 5);
+    final revealedPin = find.byKey(const ValueKey('atlas-search-result-pin-p07'));
+    expect(revealedPin, findsOneWidget);
+    expect(
+      find.descendant(of: revealedPin, matching: find.text('Pin 7')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('search keeps the Story-Shield action beside visible matches',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AtlasState(repository: _fixtureRepository());
+    await state.load();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AtlasState>.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: DiscoverScreen(
+              onNavigate: (_, {arsenalSection, targetId}) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'pin');
+    await tester.pumpAndSettle();
+
+    expect(state.allSearchResults, isNotEmpty);
+    expect(state.allCatalogHiddenCount, 1);
+    expect(find.text('In Kap. 5 anzeigen'), findsOneWidget);
+    expect(find.text('Pin 1'), findsOneWidget);
   });
 }
 

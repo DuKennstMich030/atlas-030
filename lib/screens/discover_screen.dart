@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
@@ -41,6 +44,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
     final progress = state.progress;
     final chapter = state.activeChapter;
+    final hiddenByStoryShieldCount = state.allCatalogHiddenCount;
     final results = state.allSearchResults.toList()
       ..sort((first, second) {
         final firstRank = _searchRank(first, state.query);
@@ -212,10 +216,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           '$unlockedCatalog von $catalogTotal freigeschaltet',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AtlasColors.muted),
         ),
-        if (state.allCatalogHiddenCount > 0) ...[
+        if (state.query.trim().isEmpty && hiddenByStoryShieldCount > 0) ...[
           const SizedBox(height: 4),
           Text(
-            'Story-Shield: ${state.allCatalogHiddenCount} passende Einträge warten in späteren Kapiteln.',
+            'Story-Shield: $hiddenByStoryShieldCount passende Einträge warten in späteren Kapiteln.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AtlasColors.accent),
           ),
         ],
@@ -256,25 +260,39 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 ),
             ],
           )
-        else if (visibleResults.isEmpty)
-          const AtlasEmptyState(icon: Icons.search_off, title: 'Keine Orte gefunden', message: 'Versuche einen anderen Suchbegriff oder ändere das Kapitel.')
-        else
-          ...visibleResults.map((entry) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: AtlasCard(
-              padding: EdgeInsets.zero,
-              child: ListTile(
-                key: ValueKey('atlas-search-result-${entry.kind}-${entry.id}'),
-                leading: Icon(_resultIcon(entry.kind), color: AtlasColors.accent),
-                title: Text(entry.title),
-                subtitle: Text(entry.item is AtlasPin
-                    ? '${(entry.item as AtlasPin).district} · ${(entry.item as AtlasPin).categoryLabel}'
-                    : _resultLabel(entry.kind)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openResult(state, entry),
-              ),
+        else ...[
+          if (state.query.trim().isNotEmpty &&
+              hiddenByStoryShieldCount > 0) ...[
+            const SizedBox(height: 8),
+            _StoryShieldSearchCard(
+              hiddenCount: hiddenByStoryShieldCount,
+              onUnlock: () {
+                unawaited(HapticFeedback.selectionClick());
+                state.setActiveChapter(5);
+              },
             ),
-          )),
+            const SizedBox(height: 12),
+          ],
+          if (visibleResults.isEmpty && hiddenByStoryShieldCount == 0)
+            const AtlasEmptyState(icon: Icons.search_off, title: 'Keine Orte gefunden', message: 'Versuche einen anderen Suchbegriff oder ändere das Kapitel.')
+          else
+            ...visibleResults.map((entry) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AtlasCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  key: ValueKey('atlas-search-result-${entry.kind}-${entry.id}'),
+                  leading: Icon(_resultIcon(entry.kind), color: AtlasColors.accent),
+                  title: Text(entry.title),
+                  subtitle: Text(entry.item is AtlasPin
+                      ? '${(entry.item as AtlasPin).district} · ${(entry.item as AtlasPin).categoryLabel}'
+                      : _resultLabel(entry.kind)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openResult(state, entry),
+                ),
+              ),
+            )),
+        ],
         const SizedBox(height: 20),
         Center(child: TextButton.icon(onPressed: () => _showLegal(context), icon: const Icon(Icons.info_outline), label: const Text('Rechtliches & Impressum'))),
       ],
@@ -324,6 +342,57 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     state.selectPin(pin);
     widget.onNavigate(1);
   }
+}
+
+class _StoryShieldSearchCard extends StatelessWidget {
+  const _StoryShieldSearchCard({
+    required this.hiddenCount,
+    required this.onUnlock,
+  });
+
+  final int hiddenCount;
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) => AtlasCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.shield_outlined, color: AtlasColors.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$hiddenCount ${hiddenCount == 1 ? 'passender Eintrag ist' : 'passende Einträge sind'} in späteren Kapiteln verborgen.',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Mit dem Anzeigen wechselst du direkt zu Kap. 5.',
+                        style: TextStyle(color: AtlasColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: onUnlock,
+                icon: const Icon(Icons.lock_open_outlined),
+                label: const Text('In Kap. 5 anzeigen'),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 List<AtlasSearchEntry> _curateRecommendations(

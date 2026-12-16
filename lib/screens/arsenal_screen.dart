@@ -24,8 +24,10 @@ class ArsenalScreen extends StatelessWidget {
           cards.add(_Entry(
             icon: Icons.directions_car_outlined,
             title: vehicle.name,
-            subtitle: vehicle.category,
-            details: 'Höchsttempo ${formatAtlasStat(vehicle.topSpeedKmh)} km/h',
+            subtitle: locked
+                ? vehicle.category
+                : '${vehicle.category} · ${formatAtlasStat(vehicle.topSpeedKmh)} km/h',
+            details: '',
             stats: [
               ('Tempo', vehicle.speed),
               ('Beschleunigung', vehicle.acceleration),
@@ -192,17 +194,6 @@ class _Entry extends StatelessWidget {
             ),
           if (details.isNotEmpty)
             Text(details, style: Theme.of(context).textTheme.bodyMedium),
-          if (stats.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                stats
-                    .map((stat) =>
-                        '${stat.$1} ${formatAtlasStat(stat.$2)}')
-                    .join(' · '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
           for (final stat in stats)
             _StatBar(label: stat.$1, value: stat.$2),
         ],
