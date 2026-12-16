@@ -1,7 +1,9 @@
 import 'package:atlas_030/main.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/home_launcher_screen.dart';
+import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,7 +43,11 @@ void main() {
     (tester) async {
       _useHandheldViewport(tester);
       SharedPreferences.setMockInitialValues({});
-      final state = AtlasState();
+      final state = AtlasState(
+        repository: AtlasRepository(
+          loadAsset: (path) => rootBundle.loadString(path, cache: false),
+        ),
+      );
       await state.load();
       await tester.pumpWidget(AtlasApp(state: state));
 
@@ -62,7 +68,11 @@ void main() {
     (tester) async {
       _useHandheldViewport(tester);
       SharedPreferences.setMockInitialValues({});
-      final state = AtlasState();
+      final state = AtlasState(
+        repository: AtlasRepository(
+          loadAsset: (path) => rootBundle.loadString(path, cache: false),
+        ),
+      );
       await state.load();
       expect(state.error, isNull);
       await tester.pumpWidget(AtlasApp(state: state));
