@@ -61,7 +61,8 @@ void main() {
     final pinResult = find.byKey(
       const ValueKey('atlas-search-result-pin-p01'),
     );
-    await tester.ensureVisible(pinResult);
+    await tester.ensureVisible(pinResult, alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(pinResult);
     await tester.pump();
     expect(state.selectedPin?.title, 'Laternenpier');
