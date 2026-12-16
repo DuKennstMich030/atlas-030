@@ -460,7 +460,12 @@ void main() {
     await state.flushPendingSaves();
 
     expect(state.activeChapter, 5);
-    expect(find.text('Pin 7'), findsOneWidget);
+    final revealedPin = find.byKey(const ValueKey('atlas-search-result-pin-p07'));
+    expect(revealedPin, findsOneWidget);
+    expect(
+      find.descendant(of: revealedPin, matching: find.text('Pin 7')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('search keeps the Story-Shield action beside visible matches',
