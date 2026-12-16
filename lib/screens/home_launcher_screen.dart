@@ -299,20 +299,20 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
 
   Future<void> _showSearch(BuildContext context, AtlasState state) async {
     state.setQuery('');
-    await _pauseBackdropForModal<void>(
-      () => showModalBottomSheet<void>(
+    final selectedEntry = await _pauseBackdropForModal<AtlasSearchEntry>(
+      () => showModalBottomSheet<AtlasSearchEntry>(
         context: context,
         isScrollControlled: true,
         backgroundColor: AtlasColors.background,
-        builder: (context) => _UnifiedSearchSheet(
-          onOpenEntry: (entry) {
-            Navigator.pop(context);
-            _openSearchEntry(state, entry);
-          },
+        builder: (sheetContext) => _UnifiedSearchSheet(
+          onOpenEntry: (entry) => Navigator.pop(sheetContext, entry),
           onUnlock: () => state.setActiveChapter(5),
         ),
       ),
     );
+    if (mounted && selectedEntry != null) {
+      _openSearchEntry(state, selectedEntry);
+    }
   }
 
   void _openSearchEntry(AtlasState state, AtlasSearchEntry entry) {
@@ -515,10 +515,10 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         ),
       );
 
-  Future<void> _pauseBackdropForModal<T>(Future<T?> Function() show) async {
+  Future<T?> _pauseBackdropForModal<T>(Future<T?> Function() show) async {
     setState(() => _modalOpen = true);
     try {
-      await show();
+      return await show();
     } finally {
       if (mounted) setState(() => _modalOpen = false);
     }
