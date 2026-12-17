@@ -70,6 +70,15 @@ class AtlasSearchEngine {
         ),
       );
     }
+
+    /// Index only entries belonging to an installed world, not the standard
+    /// world's unrelated codex and story data.
+    AtlasSearchIndex buildWorldPackIndex(AtlasCatalog catalog) {
+      final full = buildIndex(catalog);
+      return AtlasSearchIndex(full.entries.where(
+        (entry) => entry.kind == 'pin' || entry.kind == 'code',
+      ));
+    }
     entries.addAll(catalog.pins.map((pin) => AtlasSearchEntry(
           id: pin.id,
           kind: 'pin',
@@ -82,6 +91,7 @@ class AtlasSearchEngine {
             pin.category,
             pin.categoryLabel,
             pin.tip,
+            pin.reward,
             if (pin.missable) 'missable optional missbar verpassbar',
             'pin marker markierung punkt ort location',
           ]),

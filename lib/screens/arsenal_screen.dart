@@ -99,9 +99,11 @@ class ArsenalScreen extends StatelessWidget {
             title: vehicle.name,
             subtitle: locked
                 ? vehicle.category
-                : '${vehicle.category} · ${formatAtlasStat(vehicle.topSpeedKmh)} km/h',
+                : vehicle.topSpeedKmh > 0
+                    ? '${vehicle.category} · ${formatAtlasStat(vehicle.topSpeedKmh)} km/h'
+                    : '${vehicle.category} · Geschwindigkeit unbekannt',
             details: '',
-            stats: [
+            stats: vehicle.topSpeedKmh <= 0 ? const [] : [
               ('Tempo', vehicle.speed),
               ('Beschleunigung', vehicle.acceleration),
               ('Handling', vehicle.handling),

@@ -110,6 +110,26 @@ void main() {
       'Ambrosia', 'Grassrivers', 'Leonida Keys',
       'Mount Kalaga', 'Port Gellhorn', 'Vice City',
     ]);
+    for (final name in ['Lucia', 'Declasse', 'Kalinga', 'Final Chapter', 'Vault', 'Alligator']) {
+      state.setQuery(name);
+      expect(state.allSearchResults.where((entry) => entry.kind == 'pin'),
+          isNotEmpty, reason: name);
+    }
+    state.setQuery('Hafenroller');
+    expect(state.allSearchResults, isEmpty);
+    state.setQuery('');
+    expect(state.mapVehicles.map((vehicle) => vehicle.name),
+        contains('Declasse Tulip'));
+    expect(state.mapVehicles.every((vehicle) => vehicle.topSpeedKmh == 0),
+        isTrue);
+    state.setActiveVehicle('vh_declasse_tulip');
+    expect(state.activeVehicle?.name, 'Declasse Tulip');
+    expect(state.mapSafehouses.map((house) => house.id),
+        contains('sf_iaa_black_site'));
+    state.setActiveSafehouse('sf_iaa_black_site');
+    expect(state.activeSafehouse?.district, 'Mount Kalaga');
+    state.setActiveVehicle(null);
+    state.setActiveSafehouse(null);
     const id = 'sf_laperle_garage_vanessa';
     final pin = state.pins.singleWhere((pin) => pin.id == id);
     state.focusPin(id);
