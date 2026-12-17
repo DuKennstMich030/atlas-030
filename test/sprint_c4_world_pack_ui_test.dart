@@ -79,6 +79,14 @@ Future<void> _dismissNotice(WidgetTester tester) async {
   await tester.pump();
 }
 
+void _mockMissingPicker(WidgetTester tester) {
+  // Engine replies to unmocked channels are not driven by pump().
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    PlatformBridgeService.defaultChannel,
+    (_) async => throw MissingPluginException(),
+  );
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({
@@ -89,6 +97,10 @@ void main() {
 
   testWidgets('welcome persists once and can be reviewed from settings', (tester) async {
     _handheld(tester);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (_) async => null,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('atlas_onboarding_completed', false);
     final state = await _load();
@@ -104,7 +116,16 @@ void main() {
     await tester.pumpWidget(AtlasApp(state: await _load()));
     expect(find.byType(AtlasOnboardingScreen), findsNothing);
     await _tap(tester, find.byTooltip('Einstellungen'));
-    await _tap(tester, find.text('Willkommen & Hinweise'));
+    final review = find.text('Willkommen & Hinweise');
+    await tester.scrollUntilVisible(
+      review,
+      200,
+      scrollable: find.ancestor(
+        of: find.text('EINSTELLUNGEN'),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await _tap(tester, review);
     expect(find.byType(AtlasOnboardingScreen), findsOneWidget);
     await _tap(tester, find.text('Zurück'));
     expect(find.byType(HomeLauncherScreen), findsOneWidget);
@@ -113,6 +134,7 @@ void main() {
 
   testWidgets('manager validates pasted JSON, switches, exports and deletes', (tester) async {
     _handheld(tester);
+    _mockMissingPicker(tester);
     var clipboard = _pack();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -202,6 +224,7 @@ void main() {
 
   testWidgets('map picker handles missing plugins, size limits and streaming', (tester) async {
     _handheld(tester);
+    _mockMissingPicker(tester);
     final state = await _load();
     await state.importWorldPackJson(_pack());
     final streamer = StreamerModeProvider();
