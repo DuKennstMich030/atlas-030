@@ -72,6 +72,10 @@ class AppConfig {
   static const streamerHudPreferenceKey = 'atlas_streamer_hud_enabled';
   static const streamerCropGuidesPreferenceKey = 'atlas_streamer_crop_guides';
   static const completedRoutesPreferenceKey = 'atlas_completed_routes_count';
+  static const onboardingCompletedKey = 'atlas_onboarding_completed';
 
   static String packProgressKey(String packId) => 'atlas_pack_progress__$packId';
+  static String packRouteKey(String packId) => packId == builtinPackId
+      ? routePinIdsPreferenceKey
+      : '${routePinIdsPreferenceKey}__$packId';
 }

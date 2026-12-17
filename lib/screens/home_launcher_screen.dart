@@ -13,7 +13,9 @@ import '../widgets/creator/share_card_sheet.dart';
 import '../widgets/creator/streamer_hud_toggle.dart';
 import '../widgets/daily_hunt/daily_hunt_hud_card.dart';
 import '../widgets/launcher_app_icon.dart';
+import '../widgets/onboarding/atlas_onboarding_screen.dart';
 import '../widgets/world_scene_backdrop.dart';
+import 'world_pack_manager_screen.dart';
 
 class HomeLauncherScreen extends StatefulWidget {
   const HomeLauncherScreen({
@@ -301,6 +303,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                             const _TileData('Bezirke', LauncherGlyph.districts, -4, Color(0xFF80D8FF)),
                             const _TileData('Über App', LauncherGlyph.info, -6, Color(0xFFFFAB91)),
                             const _TileData('Share-Card', LauncherGlyph.share, -7, Color(0xFF00E5FF)),
+                            const _TileData('Weltpakete', LauncherGlyph.packs, -8, Color(0xFF42D3C5)),
                           ],
                           onTap: (tile) => _activateTile(context, state, tile),
                         ),
@@ -376,6 +379,9 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         break;
       case -7:
         unawaited(ShareCardGeneratorSheet.show(context));
+        break;
+      case -8:
+        WorldPackManagerScreen.open(context);
         break;
       default:
         if (tile.route == 1) state.setQuery('');
@@ -493,7 +499,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     ),
                     title: const Text(StreamerModeProvider.toggleTooltipDe),
                     subtitle: const Text(
-                      'Blendet Namen, Datensicherung und Versionsangaben aus und verstärkt den HUD-Kontrast für Aufnahmen.',
+                      'Blendet Namen, Datensicherung, Paketimport und -export sowie Versionsangaben aus. Erhöht den Kontrast für Aufnahmen.',
                     ),
                     value: streamer.isStreamerMode,
                     onChanged: (_) => unawaited(streamer.toggleStreamerMode()),
@@ -511,6 +517,25 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                         : null,
                   ),
                 ],
+                ListTile(
+                  leading: const Icon(Icons.layers_outlined, color: AtlasColors.accent),
+                  title: const Text('Weltpakete'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    WorldPackManagerScreen.open(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.explore_outlined, color: AtlasColors.accent),
+                  title: const Text('Willkommen & Hinweise'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AtlasOnboardingScreen(review: true)),
+                    );
+                  },
+                ),
                 ListTile(
                   leading: const Icon(Icons.info_outline, color: AtlasColors.accent),
                   title: const Text('Rechtliches & Impressum'),
@@ -562,7 +587,9 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
           backgroundColor: AtlasColors.background,
           builder: (context) {
             final chapter = state.activeChapter;
-            final groups = <String, List<AtlasPin>>{};
+            final groups = <String, List<AtlasPin>>{
+              for (final district in state.availableDistricts) district: [],
+            };
             for (final pin in state.pins) {
               (groups[pin.district] ??= []).add(pin);
             }
@@ -628,7 +655,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                   const SizedBox(height: 12),
                   const _OverviewRow(
                     icon: Icons.offline_bolt_outlined,
-                    title: 'Offline-first',
+                    title: 'Offline nutzbar',
                     detail: 'Fortschritt, Route und Profil werden nur lokal auf diesem Gerät gespeichert. Keine Analyse- oder Nutzungsdaten.',
                   ),
                   const _OverviewRow(
@@ -663,7 +690,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
             final publisher = streaming ? 'ATLAS 030' : 'ATLAS 030 von DuKennstMich030';
             final contact = streaming
                 ? 'Impressum und Kontakt: ${StreamerModeProvider.hiddenNoticeDe}.'
-                : 'Impressum und Kontakt: Angaben werden vom Herausgeber ergänzt.';
+                : 'Impressum und Kontakt: ${AppConfig.legalImprint}.';
             return AlertDialog(
               title: const Text('Impressum'),
               content: SingleChildScrollView(

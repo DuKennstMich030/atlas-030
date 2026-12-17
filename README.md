@@ -31,6 +31,19 @@ folgen `pins.json` und `codes.json`. Der Import ist auf 5 MiB begrenzt. Die
 Prüfsumme ist FNV-1a-32 über das normalisierte, kompakte UTF-8-JSON ohne
 `checksum`; sie ist keine Signatur.
 
+**Weltpakete** findest du auf Seite 2, im Profil und in den Einstellungen.
+Füge JSON direkt oder aus der Zwischenablage ein. Auf Android und iOS kannst
+du auch eine JSON-Datei oder ein eigenes Kartenbild (bis 3 MiB) wählen.
+Das Bild liegt nur im App-Cache, im Web nur im Arbeitsspeicher. Es ist nicht
+Teil des JSON-Exports. Der Standard-Atlas bleibt geschützt und wird als
+Kopie mit der ID `atlas_030_copy` exportiert. Jedes Paket hat eigene Funde,
+eine eigene Route und eine eigene Tagesjagd. Ein erneuter Import derselben
+ID aktualisiert das Paket. Im Streamer-Modus sind Paketnamen, Urheber,
+Versionen sowie Import, Export und Löschen eigener Pakete ausgeblendet.
+
+Der einmalige Willkommensbildschirm (`atlas_onboarding_completed`) lässt
+sich über **Einstellungen → Willkommen & Hinweise** erneut öffnen.
+
 Die Tagesjagd wechselt um Mitternacht UTC. `DailyHuntEngine.restore` lädt
 Aufgaben je Paket, `save` sichert sie zusammen mit dem gemeinsamen Zeitstand.
 Ein früherer Kalendertag oder ein Rücksprung um mehr als fünf Minuten hält

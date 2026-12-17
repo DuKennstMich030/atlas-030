@@ -111,15 +111,21 @@ class WorldPackEngine {
       return false;
     }
     if (!await _writePacks(packs)) return false;
+    final hunts = _storage.readJson<Map<String, Object?>>(
+      AppConfig.dailyHuntPreferenceKey,
+    );
+    if (hunts != null && hunts.containsKey(packId)) {
+      hunts.remove(packId);
+      if (!await _preferences.setString(
+        AppConfig.dailyHuntPreferenceKey,
+        jsonEncode(hunts),
+      )) {
+        return false;
+      }
+    }
+    if (!await _preferences.remove(AppConfig.packRouteKey(packId))) return false;
     return _preferences.remove(AppConfig.packProgressKey(packId));
   }
 
-  String? exportPack(String packId) {
-    final pack = _packs[packId];
-    if (pack == null) return null;
-    return const JsonEncoder.withIndent('  ').convert({
-      ...pack.toJson(),
-      'checksum': pack.checksum,
-    });
-  }
+  String? exportPack(String packId) => _packs[packId]?.exportJson();
 }

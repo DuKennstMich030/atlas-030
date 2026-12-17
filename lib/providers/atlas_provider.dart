@@ -27,6 +27,7 @@ import '../models/atlas_world_catalog.dart';
 import '../services/atlas_repository.dart';
 import '../services/atlas_search_engine.dart';
 import '../services/atlas_world_settings.dart';
+import '../services/map_image_store.dart';
 import '../services/schema_migration_service.dart';
 
 export '../models/atlas_chapter.dart';
@@ -69,7 +70,12 @@ class AtlasState extends ChangeNotifier {
   final TrophyNotificationQueue _trophyQueue = TrophyNotificationQueue();
   final Stopwatch _routeStopwatch = Stopwatch();
   DailyHuntEngine? _dailyHunt;
+  final _mapImages = MapImageStore();
+  WorldPackEngine? _worldPacks;
+  WorldPackData? _builtinPack;
   WorldPackData? _activeWorldPack;
+  Uint8List? _activeMapImage;
+  bool _onboardingCompleted = false;
   Map<String, int> _unlockedTrophies = const {};
   int _completedRoutes = 0;
 
@@ -180,11 +186,18 @@ class AtlasState extends ChangeNotifier {
   TrophyNotificationQueue get trophyQueue => _trophyQueue;
   Set<String> get unlockedTrophyIds => Set.unmodifiable(_unlockedTrophies.keys);
   int get completedRouteCount => _completedRoutes;
+  bool get onboardingCompleted => _onboardingCompleted;
 
   /// The installed custom pack in use, or `null` for the built-in world.
   WorldPackData? get activeWorldPack => _activeWorldPack;
   String get activeWorldPackId =>
       _activeWorldPack?.packId ?? AppConfig.builtinPackId;
+  String get activePackId => activeWorldPackId;
+  Uint8List? get activeCustomMapImageBytes => _activeMapImage;
+  List<WorldPackData> get installedWorldPacks => [
+        if (_builtinPack case final pack?) pack,
+        ...?_worldPacks?.installedPacks,
+      ];
 
   TrophyProgress get trophyProgress {
     final districts = <String, List<AtlasPin>>{};
@@ -262,7 +275,7 @@ class AtlasState extends ChangeNotifier {
             .map((pin) => pin.category),
       );
 
-  List<String> get availableDistricts => _sortedUnique(
+  List<String> get availableDistricts => _activeWorldPack?.districts ?? _sortedUnique(
         _pins
             .where((pin) => pin.chapterMin <= _activeChapter)
             .map((pin) => pin.district),
@@ -346,6 +359,19 @@ class AtlasState extends ChangeNotifier {
     notifyListeners();
     try {
       final catalog = await _repository.loadCatalog();
+      _builtinPack = WorldPackData(
+        manifest: const WorldPackManifest(
+          packId: AppConfig.builtinPackId,
+          title: 'Standard-Atlas',
+          author: 'DuKennstMich030',
+          version: AppConfig.appVersion,
+          attribution: AppConfig.appName,
+          themeAccentHex: '#38BDF8',
+        ),
+        districts: _sortedUnique(catalog.pins.map((pin) => pin.district)),
+        pins: catalog.pins,
+        safeCodes: catalog.codes,
+      );
       _chapters = catalog.chapters;
       _pins = catalog.pins;
       _codes = catalog.codes;
@@ -359,8 +385,7 @@ class AtlasState extends ChangeNotifier {
       _collectibleSets = catalog.collectibleSets;
       _wildlife = catalog.wildlife;
       _guide = catalog.guide;
-      _searchIndex = _searchEngine.buildIndex(catalog);
-      await _loadPreferences(catalog);
+      await _loadPreferences();
       _queueCompanionSave();
     } catch (error) {
       _error = error;
@@ -371,9 +396,11 @@ class AtlasState extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadPreferences(AtlasCatalog catalog) async {
+  Future<void> _loadPreferences() async {
     _dailyHunt = null;
+    _worldPacks = null;
     _activeWorldPack = null;
+    _activeMapImage = null;
     _unlockedTrophies = const {};
     _completedRoutes = 0;
     _routeStopwatch
@@ -382,6 +409,7 @@ class AtlasState extends ChangeNotifier {
     try {
       final preferences = await _preferencesLoader();
       final storage = SchemaMigrationService(preferences);
+      _onboardingCompleted = storage.read<bool>(AppConfig.onboardingCompletedKey) ?? false;
       _storageWritable = false;
       if (!await storage.migrate()) {
         throw const FormatException(
@@ -389,18 +417,13 @@ class AtlasState extends ChangeNotifier {
         );
       }
       _storageWritable = true;
-      _applyWorldPack(catalog, WorldPackEngine(preferences).activeCustomPack);
-      final validPinIds = _pins.map((pin) => pin.id).toSet();
+      _worldPacks = WorldPackEngine(preferences);
       final validContractIds = _contracts.map((contract) => contract.id).toSet();
       final validTrophyIds = _trophies.map((trophy) => trophy.id).toSet();
       final validWildlifeIds = _wildlife.map((item) => item.id).toSet();
       final validCollectibleIds =
           _collectibleSets.map((set) => set.id).toSet();
 
-      _completedPinIds = storage
-          .readIds(AppConfig.packProgressKey(activeWorldPackId))
-          .where(validPinIds.contains)
-          .toSet();
       _completedContractIds = storage
           .readIds(AppConfig.completedContractIdsPreferenceKey)
           .where(validContractIds.contains)
@@ -475,19 +498,11 @@ class AtlasState extends ChangeNotifier {
       _sessionEndEpochMs = validEpochMs(
         preferences.get(AppConfig.sessionEndEpochMsPreferenceKey),
       );
-      _routePinIds = _validRoute(
-        storage.readIds(AppConfig.routePinIdsPreferenceKey),
-      );
       _unlockedTrophies = _readUnlockedTrophies(storage);
       _completedRoutes = (storage.read<int>(AppConfig.completedRoutesPreferenceKey) ?? 0)
           .clamp(0, 1000000)
           .toInt();
-      _dailyHunt = DailyHuntEngine.restore(
-        preferences: preferences,
-        packId: activeWorldPackId,
-        pins: _pins,
-        completedPinIds: _completedPinIds,
-      )..refresh(nowEpochMs: _clock());
+      await _restoreWorldPack(storage);
     } on FormatException {
       rethrow;
     } catch (error) {
@@ -832,26 +847,128 @@ class AtlasState extends ChangeNotifier {
     _trophyQueue.enqueueAll(events);
   }
 
-  void _applyWorldPack(AtlasCatalog catalog, WorldPackData? pack) {
-    _activeWorldPack = pack;
-    if (pack == null) return;
+  Future<bool> completeOnboarding() async {
+    final preferences = await _preferencesLoader();
+    if (!SchemaMigrationService(preferences).canWrite ||
+        !await preferences.setBool(AppConfig.onboardingCompletedKey, true)) {
+      return false;
+    }
+    _onboardingCompleted = true;
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> _restoreWorldPack(SchemaMigrationService storage) async {
+    final engine = _worldPacks!;
+    final custom = engine.activeCustomPack;
+    final pack = custom ?? _builtinPack!;
+    final image = await _mapImages.read(pack.packId);
+    _activeWorldPack = custom;
+    _activeMapImage = image;
     _pins = pack.pins;
     _codes = pack.safeCodes;
+    final validIds = _pins.map((pin) => pin.id).toSet();
+    _completedPinIds = engine.completedPinIds.where(validIds.contains).toSet();
+    _selectedPin = null;
+    _categoryFilter = null;
+    _districtFilter = null;
+    _query = '';
+    _routeStopwatch
+      ..stop()
+      ..reset();
+    _routePinIds = _validRoute(storage.readIds(AppConfig.packRouteKey(pack.packId)));
     _searchIndex = _searchEngine.buildIndex(AtlasCatalog(
-      chapters: catalog.chapters,
-      pins: pack.pins,
-      codes: pack.safeCodes,
-      vehicles: catalog.vehicles,
-      gear: catalog.gear,
-      safehouses: catalog.safehouses,
-      contracts: catalog.contracts,
-      characters: catalog.characters,
-      worldEntries: catalog.worldEntries,
-      trophies: catalog.trophies,
-      collectibleSets: catalog.collectibleSets,
-      wildlife: catalog.wildlife,
-      guide: catalog.guide,
+      chapters: _chapters,
+      pins: _pins,
+      codes: _codes,
+      vehicles: _vehicles,
+      gear: _gear,
+      safehouses: _safehouses,
+      contracts: _contracts,
+      characters: _characters,
+      worldEntries: _worldEntries,
+      trophies: _trophies,
+      collectibleSets: _collectibleSets,
+      wildlife: _wildlife,
+      guide: _guide,
     ));
+    _dailyHunt = DailyHuntEngine.restore(
+      preferences: storage.preferences,
+      packId: pack.packId,
+      pins: _pins,
+      completedPinIds: _completedPinIds,
+    )..refresh(nowEpochMs: _clock());
+  }
+
+  Future<void> _refreshWorldPacks(String changedId) async {
+    if (activePackId == changedId || activePackId != _worldPacks!.activePackId) {
+      await _restoreWorldPack(SchemaMigrationService(await _preferencesLoader()));
+      _queueCompanionSave();
+    }
+    notifyListeners();
+  }
+
+  Future<bool> switchWorldPack(String packId) async {
+    await flushPendingSaves();
+    final engine = _worldPacks;
+    if (engine == null || !await engine.switchPack(packId)) return false;
+    await _refreshWorldPacks(packId);
+    return true;
+  }
+
+  Future<WorldPackValidationResult> importWorldPackJson(String rawJson) async {
+    await flushPendingSaves();
+    final engine = _worldPacks;
+    if (engine == null) {
+      return WorldPackValidationResult(
+        errors: ['Der Paketspeicher ist nicht verfügbar.'],
+      );
+    }
+    final result = await engine.installPack(rawJson);
+    if (result.isValid) await _refreshWorldPacks(result.pack!.packId);
+    return result;
+  }
+
+  String? exportWorldPackJson(String packId) {
+    // Export a reusable copy without the reserved built-in ID.
+    if (packId == AppConfig.builtinPackId) {
+      return _builtinPack?.exportJson(copyId: 'atlas_030_copy');
+    }
+    return _worldPacks?.exportPack(packId);
+  }
+
+  Future<bool> deleteWorldPack(String packId) async {
+    await flushPendingSaves();
+    final engine = _worldPacks;
+    if (engine == null || packId == AppConfig.builtinPackId) return false;
+    final deleted = await engine.deletePack(packId);
+    await _refreshWorldPacks(packId);
+    if (deleted) await _mapImages.clear(packId);
+    return deleted;
+  }
+
+  void _checkImageTarget(String packId) {
+    if (!_storageWritable || !installedWorldPacks.any((pack) => pack.packId == packId)) {
+      throw const FormatException('Das Weltpaket kann nicht geändert werden.');
+    }
+  }
+
+  Future<void> setCustomMapImage(String packId, Uint8List bytes) async {
+    _checkImageTarget(packId);
+    await _mapImages.write(packId, bytes);
+    if (packId == activePackId) {
+      _activeMapImage = bytes;
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearCustomMapImage(String packId) async {
+    _checkImageTarget(packId);
+    await _mapImages.clear(packId);
+    if (packId == activePackId) {
+      _activeMapImage = null;
+      notifyListeners();
+    }
   }
 
   static Map<String, int> _readUnlockedTrophies(SchemaMigrationService storage) {
@@ -1329,7 +1446,7 @@ class AtlasState extends ChangeNotifier {
             completedContracts,
           );
           await preferences.setStringList(
-            AppConfig.routePinIdsPreferenceKey,
+            AppConfig.packRouteKey(packId),
             route,
           );
           await preferences.setString(

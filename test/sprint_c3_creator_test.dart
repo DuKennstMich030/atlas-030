@@ -835,6 +835,7 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 
 Future<AtlasState> _loadState() async {
   SharedPreferences.setMockInitialValues({
+    'atlas_onboarding_completed': true,
     AppConfig.movingScenesPreferenceKey: false,
   });
   final state = AtlasState(

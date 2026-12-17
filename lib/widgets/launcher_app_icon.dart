@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 enum LauncherGlyph {
   map, book, progress, key, compass, clock, palette, document,
-  profile, shield, districts, info, share,
+  profile, shield, districts, info, share, packs,
 }
 
 class LauncherAppIcon extends StatelessWidget {
@@ -129,6 +129,12 @@ class _GlyphPainter extends CustomPainter {
           Offset(47, 42), Offset(37, 47), Offset(27, 42), Offset(17, 47)]);
         line(27, 19, 27, 41);
         line(37, 24, 37, 46);
+      case LauncherGlyph.packs:
+        shape(const [Offset(15, 25), Offset(32, 17), Offset(49, 25), Offset(32, 33)]);
+        for (final y in [32.0, 39.0]) {
+          line(15, y, 32, y + 8);
+          line(32, y + 8, 49, y);
+        }
       case LauncherGlyph.book:
         box(18, 19, 28, 27);
         line(32, 20, 32, 45);

@@ -1,13 +1,14 @@
 import Flutter
 import UIKit
 
-/// Plugin-free share bridge for ATLAS 030 share cards.
+/// Plugin-free platform bridge for ATLAS 030.
 ///
 /// Appended to the generated AppDelegate.swift by tool/apply_platform_bridge.py
 /// so no Xcode project edits are needed.
-final class AtlasPlatformBridge: NSObject, FlutterPlugin {
+final class AtlasPlatformBridge: NSObject, FlutterPlugin, UIDocumentPickerDelegate {
   static let channelName = "com.dukennstmich030.atlas030/platform_bridge"
   private static let staleAfter: TimeInterval = 10 * 60
+  private var pendingPick: (json: Bool, result: FlutterResult)?
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -18,6 +19,20 @@ final class AtlasPlatformBridge: NSObject, FlutterPlugin {
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "pickJsonFileText" || call.method == "pickMapImageBytes" {
+      guard pendingPick == nil, let presenter = Self.topViewController() else {
+        result(FlutterError(code: "picker_unavailable", message: nil, details: nil))
+        return
+      }
+      let json = call.method == "pickJsonFileText"
+      let picker = UIDocumentPickerViewController(
+        documentTypes: [json ? "public.json" : "public.image"], in: .import
+      )
+      pendingPick = (json, result)
+      picker.delegate = self
+      presenter.present(picker, animated: true)
+      return
+    }
     guard call.method == "sharePngBytes" else {
       result(FlutterMethodNotImplemented)
       return
@@ -63,6 +78,41 @@ final class AtlasPlatformBridge: NSObject, FlutterPlugin {
     }
     presenter.present(activity, animated: true)
     result(true)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    pendingPick?.result(nil)
+    pendingPick = nil
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard let pick = pendingPick else { return }
+    pendingPick = nil
+    guard let url = urls.first else {
+      pick.result(nil)
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { file.closeFile() }
+        let limit = (pick.json ? 5 : 3) * 1024 * 1024
+        let data = try file.read(upToCount: limit + 1) ?? Data()
+        DispatchQueue.main.async {
+          if data.count > limit {
+            pick.result(FlutterError(code: "size_limit", message: nil, details: nil))
+          } else if pick.json {
+            pick.result(String(data: data, encoding: .utf8))
+          } else {
+            pick.result(FlutterStandardTypedData(bytes: data))
+          }
+        }
+      } catch {
+        DispatchQueue.main.async {
+          pick.result(FlutterError(code: "read_failed", message: nil, details: nil))
+        }
+      }
+    }
   }
 
   private static func sanitizedFileName(_ raw: String?) -> String {

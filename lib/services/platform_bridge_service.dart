@@ -26,6 +26,21 @@ class PlatformBridgeService {
 
   final MethodChannel channel;
 
+  Future<String?> pickJsonFileText() => _pick<String>('pickJsonFileText');
+
+  Future<Uint8List?> pickMapImageBytes() => _pick<Uint8List>('pickMapImageBytes');
+
+  Future<T?> _pick<T>(String method) async {
+    try {
+      return await channel.invokeMethod<T>(method);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (error) {
+      debugPrint('ATLAS 030 $method failed: ${error.code}');
+      return null;
+    }
+  }
+
   Future<ShareDispatchResult> sharePngBytes({
     required Uint8List pngBytes,
     required String fileName,
