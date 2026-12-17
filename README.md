@@ -41,6 +41,26 @@ eine eigene Route und eine eigene Tagesjagd. Ein erneuter Import derselben
 ID aktualisiert das Paket. Im Streamer-Modus sind Paketnamen, Urheber,
 Versionen sowie Import, Export und Löschen eigener Pakete ausgeblendet.
 
+**Standardwelt:** `assets/data/leonida_pack.json` (`leonida_vice_city_v1`)
+ist als schreibgeschütztes Weltpaket gebündelt und wird bei neuen
+Installationen automatisch aktiviert. Gebündelte Pakete unter
+`AppConfig.bundledWorldPackAssets` gelten als vertrauenswürdig; ihre Prüfsumme
+wird neu berechnet statt verglichen. Importierte JSON-Pakete werden weiterhin
+vollständig geprüft. Ein Import mit derselben ID überlagert das gebündelte
+Paket; Löschen stellt das Original wieder her. Beim Start bereinigt der
+`DataSanitizer` alte Einträge in `SharedPreferences`: ungültige oder doppelte
+Pakete, Fortschritt, Routen und Tagesjagden unbekannter Pakete sowie
+veraltete Weltthemen. Gespeicherte Orte werden strikt über `packId:itemId`
+dedupliziert.
+
+Orte können optional `spoilerHint` und `safeCode` enthalten. Das
+**Spoiler-Schild** unten rechts auf der Karte wechselt zwischen
+**Such-Kreis** (nur ein Suchbereich, kein Hinweis), **Hinweis** (exakter Pin,
+Codes im Tipp maskiert) und **Exakt** (Pin, Tipp und Safe-Code). Die
+Filter-Schublade blendet Kategorien einzeln aus; **Nur** zeigt mit einem Tipp
+ausschließlich eine Kategorie. **Nur VERPASSBAR** zeigt verpassbare Orte, die
+im Detailblatt das Abzeichen `VERPASSBAR · Kap. X` tragen.
+
 Der einmalige Willkommensbildschirm (`atlas_onboarding_completed`) lässt
 sich über **Einstellungen → Willkommen & Hinweise** erneut öffnen.
 
@@ -57,22 +77,30 @@ passenden Bezirks- oder Kategoriefilter. Freigeschaltete Trophäen erscheinen
 nacheinander als Banner am oberen Rand; Tippen oder Wischen nach oben blendet
 das aktuelle Banner sofort aus.
 
-HD-Grafiken sind optional. Fehlt eine Datei, zeichnet die App die
+Die Karte ist allein `assets/images/world_map_hd.jpg` (2048 × 2048 px) und
+wird 1:1 als quadratische Basiskarte gezeichnet. Darüber liegen nur invers
+skalierte Kategorie-Symbole. Ein Ortsname erscheint nur für den Ort unter dem
+Fadenkreuz oder den zuletzt angetippten Ort. Beim Verschieben übernimmt wieder
+das Fadenkreuz. Bis zum Zoom 1,6× zeigt die Karte die Regionen VICE CITY,
+LEONIDA KEYS, GRASSRIVERS, PORT GELLHORN, AMBROSIA und MOUNT KALAGA; bis 2,0×
+werden sie ausgeblendet. Überlappende Namen fallen über ein 2D-Kollisionsraster
+weg.
+
+Weitere HD-Grafiken sind optional. Fehlt eine Datei, zeichnet die App eine
 Vektorgrafik. Unterstützte Pfade (WebP):
 
-- `assets/images/world_map_hd.webp` – Kartengrundlage im Weltraster 1000 × 1000
 - `assets/images/heroes/launcher_sunset.webp`, `launcher_night.webp`,
   `launcher_lagoon.webp`, `launcher_storm.webp` – die vier Launcher-Welten
-- `assets/images/districts/<bezirk>.webp` mit `nordhafen`, `altstadt_kai`,
-  `korallenbucht`, `industrie_pier`, `lagunen_insel`, `suedkap`
+- `assets/images/districts/<bezirk>.webp`, z. B. `vice_city`,
+  `leonida_keys`, `grassrivers`, `port_gellhorn`, `ambrosia`, `mount_kalaga`
 - `assets/images/arsenal/<id>.webp` je Fahrzeug oder Ausrüstung, ersatzweise
   je Kategorie `sports_car.webp`, `motorcycle.webp`, `offroader.webp`,
   `boat.webp` oder `tactical_gear.webp`
 
 Der Vollbild-Launcher hat zwei wischbare Seiten. Unter **Profil & Weltstudio**
 lassen sich die Begleitperson und **Bewegte Szenen (Parallax)** einstellen.
-Die Küstenkarte enthält 90 Orte in sechs Bezirken und bündelt sie beim
-Herauszoomen. Neue Installationen zeigen alle Kapitel an. Unter
+Die Leonida-Karte bündelt Orte beim Herauszoomen. Der frühere Standard-Atlas
+bleibt als wählbares Weltpaket erhalten. Neue Installationen zeigen alle Kapitel an. Unter
 **Story-Shield** lässt sich die Anzeige auf frühere Kapitel begrenzen.
 
 ## Creator-Werkzeuge

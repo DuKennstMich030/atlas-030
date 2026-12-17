@@ -20,7 +20,7 @@ class ShareCardDistrictStat {
     required this.total,
   });
 
-  static const fallbackNameDe = 'Nordhafen';
+  static const fallbackNameDe = 'Vice City';
 
   final String nameDe;
   final int completed;
@@ -29,7 +29,8 @@ class ShareCardDistrictStat {
   double get percent => total <= 0 ? 0 : completed / total * 100;
 
   /// The district with the most discovered places. Ties prefer the higher
-  /// share, then alphabetical order; before the first find it is Nordhafen.
+  /// share, then alphabetical order. Before the first find it is Vice City,
+  /// or the alphabetically first district of worlds without it.
   static ShareCardDistrictStat favoriteOf(
     Iterable<AtlasPin> pins,
     Set<String> completedPinIds,
@@ -51,12 +52,15 @@ class ShareCardDistrictStat {
       );
       if (best == null || candidate._ranksAbove(best)) best = candidate;
     }
-    return best ??
-        ShareCardDistrictStat(
-          nameDe: fallbackNameDe,
-          completed: 0,
-          total: totals[fallbackNameDe] ?? 0,
-        );
+    if (best != null) return best;
+    final name = totals.containsKey(fallbackNameDe) || totals.isEmpty
+        ? fallbackNameDe
+        : (totals.keys.toList()..sort()).first;
+    return ShareCardDistrictStat(
+      nameDe: name,
+      completed: 0,
+      total: totals[name] ?? 0,
+    );
   }
 
   bool _ranksAbove(ShareCardDistrictStat other) {

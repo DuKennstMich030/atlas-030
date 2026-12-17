@@ -1,10 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/providers/streamer_mode_provider.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_hud_toggle.dart';
-import 'package:atlas_030/widgets/map/atlas_cartography.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/atlas_map_palette.dart';
 import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
@@ -30,6 +31,8 @@ class AtlasMapScreen extends StatelessWidget {
     final state = context.watch<AtlasState>();
     final pins = state.searchResults;
     final radarPins = state.radarPins;
+    final completed = state.completedPinIds;
+    final spoilerLevel = state.mapSpoilerLevel;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
@@ -82,6 +85,16 @@ class AtlasMapScreen extends StatelessWidget {
                         activeSafehouse: state.activeSafehouse,
                         selectedPinId: state.selectedPin?.id,
                         radarPinIds: radarPins.map((pin) => pin.id).toSet(),
+                        completedPinIds: completed,
+                        shieldedPinIds: {
+                          for (final pin in pins)
+                            if (pin.isShieldedAt(
+                              spoilerLevel,
+                              completed: completed.contains(pin.id),
+                            ))
+                              pin.id,
+                        },
+                        showRegionLabels: state.activeCustomMapImageBytes == null,
                         isActive: isActive,
                         targetPinId: targetPinId,
                         onViewportCenterChanged: state.setViewportCenter,
@@ -118,6 +131,15 @@ class AtlasMapScreen extends StatelessWidget {
                           text: '${pins.length} ORTE',
                         ),
                       ),
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: _SpoilerShieldToggle(
+                          level: spoilerLevel,
+                          onPressed: () =>
+                              state.setMapSpoilerLevel(spoilerLevel.next),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -138,6 +160,9 @@ class _AtlasMapCanvas extends StatefulWidget {
     required this.activeSafehouse,
     required this.selectedPinId,
     required this.radarPinIds,
+    required this.completedPinIds,
+    required this.shieldedPinIds,
+    required this.showRegionLabels,
     required this.isActive,
     required this.targetPinId,
     required this.onViewportCenterChanged,
@@ -149,6 +174,11 @@ class _AtlasMapCanvas extends StatefulWidget {
   final AtlasSafehouse? activeSafehouse;
   final String? selectedPinId;
   final Set<String> radarPinIds;
+  final Set<String> completedPinIds;
+  final Set<String> shieldedPinIds;
+
+  /// Region names belong to the bundled HD map, not to custom pack images.
+  final bool showRegionLabels;
   final bool isActive;
   final String? targetPinId;
   final void Function(double x, double y) onViewportCenterChanged;
@@ -161,15 +191,26 @@ class _AtlasMapCanvas extends StatefulWidget {
 
 class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
     with SingleTickerProviderStateMixin {
+  static const _crosshairRadius = 24.0;
+
   final AtlasGeometryCache _geometryCache = AtlasGeometryCache();
   final TransformationController _transformationController =
       TransformationController();
   late final AnimationController _zoomController;
   late Animation<Matrix4> _zoomAnimation;
   double _scale = 1;
-  Offset _viewportOffset = Offset.zero;
-  Size _mapSize = Size.zero;
+  Size _viewportSize = Size.zero;
+
+  /// The square 1:1 map; it covers the viewport at scale 1 and opens fitted.
+  Size _contentSize = Size.zero;
+  double _minScale = .85;
   bool _targetApplied = false;
+  bool _centered = false;
+  List<AtlasMapPoint> _focusCandidates = const [];
+  String? _crosshairPinId;
+
+  /// Last tapped pin; panning hands the label back to the crosshair.
+  String? _tappedLocationId;
 
   @override
   void initState() {
@@ -204,45 +245,64 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
       safehouse: widget.activeSafehouse,
       selectedPinId: widget.selectedPinId,
       radarPinIds: widget.radarPinIds,
+      completedPinIds: widget.completedPinIds,
+      shieldedPinIds: widget.shieldedPinIds,
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final size = Size(constraints.maxWidth, constraints.maxHeight);
-        _mapSize = size;
+        final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+        final side = math.max(viewport.width, viewport.height);
+        final content = Size.square(side);
+        _viewportSize = viewport;
+        _contentSize = content;
+        _minScale = math.min(.85, math.min(viewport.width, viewport.height) / side);
         if (!_targetApplied && widget.targetPinId != null) {
-          final target = widget.pins.where((pin) => pin.id == widget.targetPinId);
+          // Projected points keep a shielded target inside its search circle.
+          final target = points.where((point) =>
+              point.kind == AtlasMapPointKind.pin && point.id == widget.targetPinId);
           if (target.isNotEmpty) {
             _targetApplied = true;
+            _centered = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
-                _animateZoomToPoint(
-                  Offset(target.first.x, target.first.y),
-                  2.8,
-                  size,
-                );
+                _animateZoomToPoint(Offset(target.first.x, target.first.y), 2.8);
               }
             });
           }
         }
-        final labels = _geometryCache.resolveLabels(
-          points,
-          size,
-          scale: _scale,
-          viewportOffset: _viewportOffset,
-          viewportSize: size,
-        );
+        if (!_centered && !viewport.isEmpty) {
+          _centered = true;
+          // Open on the whole 1:1 map, centered in the viewport.
+          final fit = math.min(viewport.width, viewport.height) / side;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _transformationController.value.isIdentity()) {
+              _transformationController.value =
+                  Matrix4.diagonal3Values(fit, fit, 1)
+                    ..setTranslationRaw(
+                      (viewport.width - side * fit) / 2,
+                      (viewport.height - side * fit) / 2,
+                      0,
+                    );
+            }
+          });
+        }
         final clusters = _geometryCache.resolveClusters(
           points,
           zoomBucket: atlasMapZoomBucket(_scale),
         );
-        final gridLabels = _geometryCache.resolveGridLabels();
-        final cartography = _geometryCache.resolveCartography(size);
+        final regionLabels = widget.showRegionLabels
+            ? _geometryCache.resolveRegionLabels(content, scale: _scale)
+            : const <AtlasMapLabel>[];
         final clusteredIds = {
           for (final cluster in clusters)
             for (final point in cluster.points) point.id,
         };
         final visiblePoints = points.where((point) => !clusteredIds.contains(point.id)).toList();
+        _focusCandidates = visiblePoints;
+        _crosshairPinId = _crosshairHit();
+        final focusId = _tappedLocationId ?? _crosshairPinId;
+        final focusPoint = visiblePoints.where((point) => point.id == focusId).firstOrNull;
 
         return Stack(
           fit: StackFit.expand,
@@ -252,46 +312,33 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                 enabled: widget.isActive,
                 child: InteractiveViewer(
                   transformationController: _transformationController,
-                  minScale: 0.85,
+                  minScale: _minScale,
                   maxScale: 6,
                   constrained: false,
                   clipBehavior: Clip.hardEdge,
                   onInteractionStart: (_) => _zoomController.stop(),
+                  onInteractionUpdate: (details) {
+                    if (_tappedLocationId != null &&
+                        details.focalPointDelta != Offset.zero) {
+                      setState(() => _tappedLocationId = null);
+                    }
+                  },
                   onInteractionEnd: (_) => _commitViewportCenter(),
-                  child: SizedBox(
-                    width: size.width,
-                    height: size.height,
+                  child: SizedBox.fromSize(
+                    size: content,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        RepaintBoundary(
-                          child: CustomPaint(
-                            painter: AtlasTerrainPainter(
-                              cartography,
-                              detail: _scale >= 1.35,
-                              layer: AtlasTerrainLayer.base,
-                            ),
-                          ),
-                        ),
                         const RepaintBoundary(child: _MapArtwork()),
-                        RepaintBoundary(
-                          child: CustomPaint(
-                            painter: AtlasTerrainPainter(
-                              cartography,
-                              detail: _scale >= 1.35,
-                              layer: AtlasTerrainLayer.overlay,
-                            ),
-                          ),
-                        ),
                         RepaintBoundary(
                           child: CustomPaint(
                             painter: AtlasVectorPainter(
                               points: visiblePoints,
-                              labels: labels,
                               clusters: clusters,
-                              gridLabels: gridLabels,
+                              regionLabels: regionLabels,
                               scale: _scale,
                               selectedPinId: widget.selectedPinId,
+                              focusedPinId: focusId,
                             ),
                           ),
                         ),
@@ -308,7 +355,6 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                             behavior: HitTestBehavior.opaque,
                             onTapUp: (details) => _selectNearest(
                               details.localPosition,
-                              size,
                               visiblePoints,
                               clusters,
                             ),
@@ -321,6 +367,13 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                 ),
               ),
             ),
+            if (focusPoint != null)
+              IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _transformationController,
+                  builder: (context, _) => _positionFocusLabel(focusPoint),
+                ),
+              ),
             Positioned(
               top: 10,
               right: 10,
@@ -360,13 +413,13 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                   children: [
                     IconButton(
                       tooltip: 'Verkleinern',
-                      onPressed: () => _zoomBy(size, .75),
+                      onPressed: () => _zoomBy(.75),
                       icon: const Icon(Icons.remove),
                       color: AtlasMapPalette.text,
                     ),
                     IconButton(
                       tooltip: 'Vergrößern',
-                      onPressed: () => _zoomBy(size, 1.4),
+                      onPressed: () => _zoomBy(1.4),
                       icon: const Icon(Icons.add),
                       color: AtlasMapPalette.text,
                     ),
@@ -380,54 +433,93 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
     );
   }
 
-  void _updateTransform() {
-    if (_mapSize.isEmpty) return;
+  Offset _toViewport(AtlasMapPoint point) {
     final matrix = _transformationController.value;
     final scale = matrix.getMaxScaleOnAxis();
-    // Zoomed pin labels are laid out in viewport space, so they follow pans.
-    final offset = atlasMapZoomBucket(scale) == 2
-        ? Offset(matrix.storage[12], matrix.storage[13])
-        : Offset.zero;
-    if (atlasMapZoomBucket(_scale) != atlasMapZoomBucket(scale) ||
-        (scale - _scale).abs() >= .008 ||
-        (offset - _viewportOffset).distance >= 2) {
-      setState(() {
-        _scale = scale;
-        _viewportOffset = offset;
-      });
-    }
-    _worldCenter.value = projectAtlasWorldCoordinate(_normalizedCenter(_mapSize));
+    return Offset(
+      point.x * _contentSize.width * scale + matrix.storage[12],
+      point.y * _contentSize.height * scale + matrix.storage[13],
+    );
   }
 
-  Offset _normalizedCenter(Size size) {
-    final center = _transformationController.toScene(size.center(Offset.zero));
+  Widget _positionFocusLabel(AtlasMapPoint point) {
+    final anchor = _toViewport(point);
+    if (!(Offset.zero & _viewportSize).contains(anchor)) {
+      return const SizedBox.shrink();
+    }
+    const maxWidth = 220.0;
+    final half = math.min(maxWidth / 2 + atlasLabelEdgeInset, _viewportSize.width / 2);
+    final above = anchor.dy >= 72;
+    return Stack(
+      children: [
+        Positioned(
+          left: anchor.dx.clamp(half, math.max(half, _viewportSize.width - half)).toDouble(),
+          top: above ? anchor.dy - 20 : anchor.dy + 20,
+          child: FractionalTranslation(
+            translation: Offset(-.5, above ? -1 : 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: maxWidth),
+              child: _PinFocusLabel(point: point),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String? _crosshairHit() {
+    if (_contentSize.isEmpty || _viewportSize.isEmpty) return null;
+    final center = _transformationController.toScene(_viewportSize.center(Offset.zero));
+    final hit = nearestAtlasMapPoint(_focusCandidates, center, _contentSize);
+    final scale = _transformationController.value.getMaxScaleOnAxis();
+    if (hit == null ||
+        !isAtlasMapHitWithinTouchTarget(hit, scale: scale, radius: _crosshairRadius)) {
+      return null;
+    }
+    return _focusCandidates[hit.index].id;
+  }
+
+  void _updateTransform() {
+    if (_contentSize.isEmpty) return;
+    final scale = _transformationController.value.getMaxScaleOnAxis();
+    if (atlasMapZoomBucket(_scale) != atlasMapZoomBucket(scale) ||
+        (scale - _scale).abs() >= .008 ||
+        _crosshairHit() != _crosshairPinId) {
+      setState(() => _scale = scale);
+    }
+    _worldCenter.value = projectAtlasWorldCoordinate(_normalizedCenter());
+  }
+
+  Offset _normalizedCenter() {
+    final center = _transformationController.toScene(_viewportSize.center(Offset.zero));
     return Offset(
-      (center.dx / size.width).clamp(0.0, 1.0).toDouble(),
-      (center.dy / size.height).clamp(0.0, 1.0).toDouble(),
+      (center.dx / _contentSize.width).clamp(0.0, 1.0).toDouble(),
+      (center.dy / _contentSize.height).clamp(0.0, 1.0).toDouble(),
     );
   }
 
   void _commitViewportCenter() {
-    if (_mapSize.isEmpty) return;
-    final center = _normalizedCenter(_mapSize);
+    if (_contentSize.isEmpty) return;
+    final center = _normalizedCenter();
     widget.onViewportCenterChanged(center.dx, center.dy);
   }
 
-  void _zoomBy(Size size, double factor) {
-    final nextScale = (_scale * factor).clamp(.85, 6).toDouble();
-    _animateZoomToPoint(_normalizedCenter(size), nextScale, size);
+  void _zoomBy(double factor) {
+    final nextScale = (_scale * factor).clamp(_minScale, 6).toDouble();
+    _animateZoomToPoint(_normalizedCenter(), nextScale);
   }
 
-  void _animateZoomToPoint(Offset center, double targetScale, Size size) {
+  void _animateZoomToPoint(Offset center, double targetScale) {
+    final viewport = _viewportSize;
     final begin = Matrix4.copy(_transformationController.value);
-    final width = size.width * targetScale;
-    final height = size.height * targetScale;
+    final width = _contentSize.width * targetScale;
+    final height = _contentSize.height * targetScale;
     double translate(double anchor, double extent, double viewport) =>
         extent <= viewport ? (viewport - extent) / 2 :
             (viewport / 2 - anchor * extent).clamp(viewport - extent, 0.0).toDouble();
     final end = Matrix4.identity()
-      ..setTranslationRaw(translate(center.dx, width, size.width),
-          translate(center.dy, height, size.height), 0)
+      ..setTranslationRaw(translate(center.dx, width, viewport.width),
+          translate(center.dy, height, viewport.height), 0)
       ..scale(targetScale);
     _zoomAnimation = Matrix4Tween(begin: begin, end: end).animate(
       _zoomController.drive(CurveTween(curve: Curves.easeOutCubic)),
@@ -437,10 +529,10 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
 
   void _selectNearest(
     Offset position,
-    Size size,
     List<AtlasMapPoint> points,
     List<AtlasMapCluster> clusters,
   ) {
+    final size = _contentSize;
     final cluster = nearestAtlasMapCluster(
       clusters,
       position,
@@ -455,12 +547,12 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
       _animateZoomToPoint(
         Offset(cluster.x, cluster.y),
         atlasMapZoomBucket(_scale) == 0 ? 1.65 : 2.5,
-        size,
       );
       return;
     }
     if (hit != null && isAtlasMapHitWithinTouchTarget(hit, scale: _scale, radius: 22)) {
       final point = points[hit.index];
+      setState(() => _tappedLocationId = point.id);
       if (point.kind == AtlasMapPointKind.pin) {
         widget.onPinSelected(widget.pins.firstWhere((pin) => pin.id == point.id));
       } else {
@@ -468,11 +560,74 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
       }
       return;
     }
+    setState(() => _tappedLocationId = null);
     widget.onPinSelected(null);
   }
 
   late final ValueNotifier<AtlasWorldCoordinate> _worldCenter =
       ValueNotifier(projectAtlasWorldCoordinate(const Offset(.5, .5)));
+}
+
+/// GTA-style pause-map caption for the focused pin.
+class _PinFocusLabel extends StatelessWidget {
+  const _PinFocusLabel({required this.point});
+
+  final AtlasMapPoint point;
+
+  @override
+  Widget build(BuildContext context) {
+    final safehouse = point.kind == AtlasMapPointKind.safehouse;
+    final color = safehouse
+        ? AtlasMapPalette.accent
+        : atlasPinCategoryColor(point.category);
+    final subtitle = [
+      safehouse ? 'Unterschlupf' : atlasPinCategoryLabel(point.category),
+      if (point.district.isNotEmpty) point.district,
+      if (point.isShielded) 'Such-Kreis',
+    ].join(' · ');
+    return DecoratedBox(
+      key: const ValueKey('map-focus-label'),
+      decoration: BoxDecoration(
+        color: const Color(0xEB070B14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border(left: BorderSide(color: color, width: 3)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 3)),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 12, 7),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              point.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AtlasMapPalette.text,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              subtitle.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SelectedPinPulse extends StatefulWidget {
@@ -584,8 +739,12 @@ void _showPinDetails(BuildContext context, AtlasState state, AtlasPin pin) {
               final next = candidates.isEmpty ? null : candidates.reduce(
                 (a, b) => distance(a) <= distance(b) ? a : b,
               );
+              final spoilerLevel = state.mapSpoilerLevel;
               return _SelectedPinCard(
                 pin: item,
+                spoilerLevel: spoilerLevel,
+                onRevealSpoiler: () =>
+                    state.setMapSpoilerLevel(AtlasSpoilerLevel.exact),
                 isCompleted: completed.contains(item.id),
                 isInRoute: route.contains(item.id),
                 routeIsFull: route.length >= 5,
@@ -731,7 +890,7 @@ class _MapFilterSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Consumer<AtlasState>(
         builder: (context, state, _) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -746,10 +905,7 @@ class _MapFilterSheet extends StatelessWidget {
                       ),
                     ),
                     TextButton(
-                      onPressed: () {
-                        state.setCategoryFilter(null);
-                        state.setDistrictFilter(null);
-                      },
+                      onPressed: state.resetMapFilters,
                       child: const Text('Zurücksetzen'),
                     ),
                   ],
@@ -757,22 +913,52 @@ class _MapFilterSheet extends StatelessWidget {
                 const SizedBox(height: 12),
                 const Text('KATEGORIE'),
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 4,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Alle'),
-                      selected: state.categoryFilter == null,
-                      onSelected: (_) => state.setCategoryFilter(null),
-                    ),
-                    for (final category in state.availableCategories)
-                      ChoiceChip(
-                        label: Text(atlasPinCategoryLabel(category)),
-                        selected: state.categoryFilter == category,
-                        onSelected: (_) => state.setCategoryFilter(category),
+                ChoiceChip(
+                  label: const Text('Alle'),
+                  selected: state.hiddenCategories.isEmpty,
+                  onSelected: (_) => state.setCategoryFilter(null),
+                ),
+                for (final category in state.availableCategories)
+                  Row(
+                    key: ValueKey('filter-category-$category'),
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilterChip(
+                            avatar: Icon(
+                              atlasPinCategoryIcon(category),
+                              size: 16,
+                              color: atlasPinCategoryColor(category),
+                            ),
+                            label: Text(atlasPinCategoryLabel(category)),
+                            selected: state.isCategoryVisible(category),
+                            onSelected: (_) => state.toggleCategoryVisible(category),
+                          ),
+                        ),
                       ),
-                  ],
+                      TextButton(
+                        key: ValueKey('filter-only-$category'),
+                        onPressed: state.categoryFilter == category
+                            ? null
+                            : () => state.setCategoryFilter(category),
+                        child: const Text('Nur'),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 14),
+                const Text('STATUS'),
+                const SizedBox(height: 6),
+                FilterChip(
+                  key: const ValueKey('filter-missable'),
+                  avatar: const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: Color(0xFFFF5A4E),
+                  ),
+                  label: const Text('Nur VERPASSBAR'),
+                  selected: state.missableOnly,
+                  onSelected: state.setMissableOnly,
                 ),
                 const SizedBox(height: 14),
                 const Text('BEZIRK'),
@@ -804,6 +990,8 @@ class _MapFilterSheet extends StatelessWidget {
 class _SelectedPinCard extends StatelessWidget {
   const _SelectedPinCard({
     required this.pin,
+    required this.spoilerLevel,
+    required this.onRevealSpoiler,
     required this.isCompleted,
     required this.isInRoute,
     required this.routeIsFull,
@@ -818,6 +1006,8 @@ class _SelectedPinCard extends StatelessWidget {
   });
 
   final AtlasPin pin;
+  final AtlasSpoilerLevel spoilerLevel;
+  final VoidCallback onRevealSpoiler;
   final bool isCompleted;
   final bool isInRoute;
   final bool routeIsFull;
@@ -833,7 +1023,12 @@ class _SelectedPinCard extends StatelessWidget {
   final VoidCallback onToggleRoute;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) {
+    final shielded = pin.isShieldedAt(spoilerLevel, completed: isCompleted);
+    final tip = pin.tipAt(spoilerLevel, completed: isCompleted);
+    final code = pin.revealedSafeCode;
+    final codeRevealed = spoilerLevel == AtlasSpoilerLevel.exact || isCompleted;
+    return Card(
         margin: EdgeInsets.zero,
         color: AtlasMapPalette.surface,
         child: Padding(
@@ -868,18 +1063,43 @@ class _SelectedPinCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
+                  if (pin.missable)
+                    _MissableBadge(chapter: pin.chapterMin),
                   _DetailBadge(label: pin.categoryLabel),
                   _DetailBadge(label: pin.district),
                   _DetailBadge(label: 'Kap. ${pin.chapterMin}'),
                 ],
               ),
-              if (pin.tip.isNotEmpty) ...[
+              if (tip.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  pin.tip,
+                  tip,
+                  key: const ValueKey('pin-tip'),
                   style: const TextStyle(
                     color: AtlasMapPalette.text,
                     fontSize: 13,
+                  ),
+                ),
+              ],
+              if (shielded || (code.isNotEmpty && !codeRevealed)) ...[
+                const SizedBox(height: 10),
+                _SpoilerNotice(
+                  text: shielded
+                      ? 'Such-Kreis aktiv: Der genaue Ort und der Hinweis sind '
+                          'verborgen.'
+                      : 'Code verborgen (${'•' * code.length.clamp(3, 8)}).',
+                  onReveal: onRevealSpoiler,
+                ),
+              ] else if (code.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'SAFE-CODE  $code',
+                  key: const ValueKey('pin-safe-code'),
+                  style: const TextStyle(
+                    color: Color(0xFFD8A8FF),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ],
@@ -900,7 +1120,9 @@ class _SelectedPinCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Koordinaten  $coordinate',
+                        shielded
+                            ? 'Koordinaten  im Such-Kreis verborgen'
+                            : 'Koordinaten  $coordinate',
                         key: const ValueKey('pin-coordinate-readout'),
                         style: TextStyle(
                           color: AtlasMapPalette.accent,
@@ -910,25 +1132,12 @@ class _SelectedPinCard extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'Koordinaten kopieren',
-                      onPressed: onCopyCoordinate,
+                      onPressed: shielded ? null : onCopyCoordinate,
                       icon: const Icon(Icons.copy, size: 18),
                     ),
                   ],
                 ),
               ),
-              if (pin.missable)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'VERPASSBAR',
-                    style: TextStyle(
-                      color: AtlasMapPalette.coastLight,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -977,6 +1186,70 @@ class _SelectedPinCard extends StatelessWidget {
             ],
           ),
         ),
+      );
+  }
+}
+
+class _MissableBadge extends StatelessWidget {
+  const _MissableBadge({required this.chapter});
+
+  final int chapter;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        key: const ValueKey('pin-missable-badge'),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFF5A4E),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(color: Color(0x66FF5A4E), blurRadius: 8),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.warning_amber_rounded, size: 14, color: Colors.white),
+              const SizedBox(width: 4),
+              Text(
+                'VERPASSBAR · Kap. $chapter',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: .6,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _SpoilerNotice extends StatelessWidget {
+  const _SpoilerNotice({required this.text, required this.onReveal});
+
+  final String text;
+  final VoidCallback onReveal;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          const Icon(Icons.shield_outlined, size: 16, color: AtlasMapPalette.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(color: AtlasMapPalette.muted, fontSize: 12),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('pin-reveal-spoiler'),
+            onPressed: onReveal,
+            child: const Text('Aufdecken'),
+          ),
+        ],
       );
 }
 
@@ -1246,6 +1519,43 @@ class _MapHudPanel extends StatelessWidget {
         ),
         child: child,
       );
+}
+
+/// Cycles the map spoiler shield: Such-Kreis → Hinweis → Exakt.
+class _SpoilerShieldToggle extends StatelessWidget {
+  const _SpoilerShieldToggle({required this.level, required this.onPressed});
+
+  final AtlasSpoilerLevel level;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (level) {
+      AtlasSpoilerLevel.searchCircle => Icons.radio_button_unchecked,
+      AtlasSpoilerLevel.hint => Icons.shield_outlined,
+      AtlasSpoilerLevel.exact => Icons.lock_open,
+    };
+    return _MapHudPanel(
+      radius: 12,
+      child: Tooltip(
+        message: 'Spoiler-Schild: ${level.labelDe} – tippen für '
+            '„${level.next.labelDe}“',
+        child: TextButton.icon(
+          key: const ValueKey('map-spoiler-toggle'),
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            foregroundColor: AtlasMapPalette.text,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+          ),
+          icon: Icon(icon, size: 17, color: AtlasMapPalette.accent),
+          label: Text(
+            level == AtlasSpoilerLevel.exact ? 'EXAKT' : level.labelDe.toUpperCase(),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _MapStateMessage extends StatelessWidget {

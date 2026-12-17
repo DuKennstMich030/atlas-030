@@ -1,62 +1,116 @@
 import 'package:flutter/material.dart';
 
+import '../../models/atlas_spoiler.dart';
 import 'atlas_map_palette.dart';
 import 'map_geometry.dart';
 
+Color atlasPinCategoryColor(String category) => switch (category) {
+      'landmark' => const Color(0xFFFFC857),
+      'collectible' => const Color(0xFF76E0B5),
+      'intel' => const Color(0xFF8FBDFF),
+      'stash' => const Color(0xFFFF8F70),
+      'safe' => const Color(0xFFD8A8FF),
+      _ => AtlasMapPalette.text,
+    };
+
+IconData atlasPinCategoryIcon(String category) => switch (category) {
+      'landmark' => Icons.location_city,
+      'collectible' => Icons.diamond_outlined,
+      'intel' => Icons.lightbulb_outline,
+      'stash' => Icons.inventory_2_outlined,
+      'safe' => Icons.lock_outline,
+      'SAFEHOUSE' => Icons.home_rounded,
+      _ => Icons.place,
+    };
+
+/// Pins, search circles, clusters and region names over the HD map. Every
+/// marker is inverse-scaled so it keeps its screen size while zooming.
 class AtlasVectorPainter extends CustomPainter {
   const AtlasVectorPainter({
     required this.points,
-    required this.labels,
     required this.clusters,
-    required this.gridLabels,
     required this.scale,
+    this.regionLabels = const [],
     this.selectedPinId,
+    this.focusedPinId,
   });
 
   final List<AtlasMapPoint> points;
-  final List<AtlasMapLabel> labels;
   final List<AtlasMapCluster> clusters;
-  final List<AtlasMapGridLabel> gridLabels;
+  final List<AtlasMapLabel> regionLabels;
   final double scale;
   final String? selectedPinId;
+  final String? focusedPinId;
+
+  static final _iconPainters = <int, TextPainter>{};
+
+  static TextPainter _icon(IconData icon) => _iconPainters.putIfAbsent(
+        icon.codePoint,
+        () => TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(
+              fontFamily: icon.fontFamily,
+              package: icon.fontPackage,
+              fontSize: 12,
+              color: const Color(0xFF07111D),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+      );
 
   @override
   void paint(Canvas canvas, Size size) {
-    final mapScale = scale.clamp(.85, 6).toDouble();
+    final mapScale = scale.clamp(.5, 6).toDouble();
     final fill = Paint();
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 / mapScale;
-    for (final label in gridLabels) {
+    final stroke = Paint()..style = PaintingStyle.stroke;
+
+    for (final point in points.where((point) => point.isShielded)) {
+      final color = atlasPinCategoryColor(point.category);
+      final center = mapPointOffset(point, size);
+      final radius = atlasSearchCircleRadius * size.width;
+      canvas.drawCircle(center, radius, fill..color = color.withValues(alpha: .14));
+      canvas.drawCircle(
+        center,
+        radius,
+        stroke
+          ..color = color.withValues(alpha: .75)
+          ..strokeWidth = 1.4 / mapScale,
+      );
+    }
+
+    for (final point in points.where((point) => !point.isShielded)) {
+      final emphasized = point.id == selectedPinId || point.id == focusedPinId;
+      final safehouse = point.kind == AtlasMapPointKind.safehouse;
+      final color = safehouse
+          ? AtlasMapPalette.accent
+          : atlasPinCategoryColor(point.category)
+              .withValues(alpha: point.isCompleted ? .5 : 1);
       canvas.save();
-      canvas.translate(label.x * size.width, label.y * size.height);
+      canvas.translate(point.x * size.width, point.y * size.height);
       canvas.scale(1 / mapScale);
-      label.textPainter.paint(canvas, Offset.zero);
+      final radius = emphasized || safehouse ? 11.5 : 9.0;
+      if (point.isPrimary) {
+        canvas.drawCircle(
+          Offset.zero,
+          radius + 3.5,
+          stroke
+            ..color = color.withValues(alpha: .5)
+            ..strokeWidth = 1.5,
+        );
+      }
+      canvas.drawCircle(Offset.zero, radius + 1.5, fill..color = const Color(0xE6070B14));
+      canvas.drawCircle(Offset.zero, radius, fill..color = color);
+      final icon = _icon(atlasPinCategoryIcon(point.category));
+      final iconScale = radius / 9;
+      canvas.scale(iconScale);
+      icon.paint(canvas, Offset(-icon.width / 2, -icon.height / 2));
       canvas.restore();
     }
 
-    for (final point in points) {
-      final center = mapPointOffset(point, size);
-      final safehouse = point.kind == AtlasMapPointKind.safehouse;
-      final selected = !safehouse && point.id == selectedPinId;
-      final color = selected || safehouse ? AtlasMapPalette.accent : _categoryColor(point.category);
-      final radius = (selected || safehouse ? 7.5 : 5.0) / mapScale;
-      canvas.drawCircle(center, radius, fill..color = color);
-      canvas.drawCircle(center, radius, outline..color = AtlasMapPalette.background);
-      if (safehouse) {
-        canvas.drawRect(
-          Rect.fromCenter(center: center, width: 5 / mapScale, height: 5 / mapScale),
-          fill..color = AtlasMapPalette.background,
-        );
-      } else {
-        canvas.drawCircle(center, radius * .32, fill..color = AtlasMapPalette.text);
-      }
-      if (point.isPrimary) {
-        canvas.drawCircle(center, radius + 3 / mapScale, outline..color = color.withValues(alpha: .44));
-      }
-    }
     for (final cluster in clusters) {
-      final color = _categoryColor(cluster.category);
+      final color = atlasPinCategoryColor(cluster.category);
       canvas.save();
       canvas.translate(cluster.x * size.width, cluster.y * size.height);
       canvas.scale(1 / mapScale);
@@ -68,50 +122,34 @@ class AtlasVectorPainter extends CustomPainter {
       text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
       canvas.restore();
     }
-    for (final label in labels) {
-      _paintLabel(canvas, label, mapScale);
-    }
-  }
 
-  Color _categoryColor(String category) => switch (category) {
-        'landmark' => const Color(0xFFFFC857),
-        'collectible' => const Color(0xFF76E0B5),
-        'intel' => const Color(0xFF8FBDFF),
-        'stash' => const Color(0xFFFF8F70),
-        'safe' => const Color(0xFFD8A8FF),
-        _ => AtlasMapPalette.text,
-      };
-
-  void _paintLabel(Canvas canvas, AtlasMapLabel label, double scale) {
-    canvas.save();
-    canvas.translate(label.left, label.top);
-    canvas.scale(1 / scale);
-    final water = label.kind == AtlasMapLabelKind.water;
-    if (!water) {
-      final district = label.kind == AtlasMapLabelKind.district;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, 0, label.width, label.height),
-        const Radius.circular(5),
-      );
-      canvas.drawRRect(rect, Paint()..color = district ? const Color(0xD9070D1A) : const Color(0xEE0E1629));
-      canvas.drawRRect(
-        rect,
-        Paint()
-          ..color = district ? const Color(0xFF748494) : const Color(0x9938BDF8)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = .75,
-      );
+    final opacity = atlasRegionLabelOpacity(scale);
+    if (opacity > 0) {
+      for (final label in regionLabels) {
+        canvas.save();
+        canvas.translate(label.anchor.dx * size.width, label.anchor.dy * size.height);
+        canvas.scale(1 / mapScale);
+        final text = label.textPainter;
+        final origin = Offset(-text.width / 2, -text.height / 2);
+        if (opacity < 1) {
+          canvas.saveLayer(
+            (origin & text.size).inflate(6),
+            Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
+          );
+        }
+        text.paint(canvas, origin);
+        if (opacity < 1) canvas.restore();
+        canvas.restore();
+      }
     }
-    label.textPainter.paint(canvas, water ? const Offset(2, 2) : const Offset(6, 4));
-    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant AtlasVectorPainter oldDelegate) =>
       points != oldDelegate.points ||
-      labels != oldDelegate.labels ||
       clusters != oldDelegate.clusters ||
-      gridLabels != oldDelegate.gridLabels ||
+      regionLabels != oldDelegate.regionLabels ||
       scale != oldDelegate.scale ||
-      selectedPinId != oldDelegate.selectedPinId;
+      selectedPinId != oldDelegate.selectedPinId ||
+      focusedPinId != oldDelegate.focusedPinId;
 }

@@ -13,7 +13,9 @@ class WorldPackValidator {
   static final _controls = RegExp(r'[\x00-\x1f\x7f-\x9f]');
   static final _accent = RegExp(r'^#[0-9a-fA-F]{6}$');
 
-  WorldPackValidationResult validate(Object? source) {
+  /// Validates JSON text. Bundled app assets pass [trusted] so their
+  /// checksum is recomputed instead of compared; imports are always checked.
+  WorldPackValidationResult validate(Object? source, {bool trusted = false}) {
     if (source is! String) {
       return _error('Das Weltpaket muss als JSON-Text vorliegen.');
     }
@@ -21,13 +23,13 @@ class WorldPackValidator {
       return _error('Das Weltpaket darf höchstens 5 MiB groß sein.');
     }
     try {
-      return validateDecoded(jsonDecode(source));
+      return validateDecoded(jsonDecode(source), trusted: trusted);
     } on FormatException {
       return _error('Das Weltpaket enthält ungültiges JSON.');
     }
   }
 
-  WorldPackValidationResult validateDecoded(Object? data) {
+  WorldPackValidationResult validateDecoded(Object? data, {bool trusted = false}) {
     if (data is! Map<String, Object?> ||
         data['schemaVersion'] != WorldPackManifest.schemaVersion) {
       return _error('Das Format des Weltpakets wird nicht unterstützt.');
@@ -101,6 +103,8 @@ class WorldPackValidator {
         missable: entry['missable'] == true,
         tip: _text(entry['tip'], 512),
         reward: _text(entry['reward'], 256),
+        spoilerHint: _text(entry['spoilerHint'], 512),
+        safeCode: _text(entry['safeCode'], 64),
       ));
     }
     final dropped = rawPins.length - pins.length;
@@ -152,7 +156,9 @@ class WorldPackValidator {
       pins: pins,
       safeCodes: codes,
     );
-    if (data.containsKey('checksum') && data['checksum'] != pack.checksum) {
+    if (!trusted &&
+        data.containsKey('checksum') &&
+        data['checksum'] != pack.checksum) {
       return _error('Die Prüfsumme des Weltpakets stimmt nicht überein.');
     }
     return WorldPackValidationResult(

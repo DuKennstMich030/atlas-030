@@ -103,7 +103,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'districts_6',
-      titleDe: 'Vom Nordhafen bis zum Südkap',
+      titleDe: 'Von Vice City bis Mount Kalaga',
       descriptionDe: 'Entdecke alle Orte in sechs Bezirken.',
       rarity: TrophyRarity.gold,
       metric: TrophyMetric.districts,

@@ -1,12 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/models/atlas_safehouse.dart';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 
-import 'atlas_cartography.dart';
-import 'atlas_map_palette.dart';
 import 'map_geometry.dart';
 
 class AtlasGeometryCache {
@@ -14,45 +10,56 @@ class AtlasGeometryCache {
   AtlasSafehouse? _safehouse;
   String? _selectedPinId;
   Set<String> _radarPinIds = const {};
+  Set<String> _completedPinIds = const {};
+  Set<String> _shieldedPinIds = const {};
   List<AtlasMapPoint> _points = const [];
-  final _cartography = <Size, AtlasCartography>{};
-  final _text = <(String, TextStyle, double), TextPainter>{};
   final _clusters = <int, List<AtlasMapCluster>>{};
   List<AtlasMapPoint>? _clusterSource;
   String? _clusterSelection;
-  List<AtlasMapGridLabel>? _gridLabels;
-  List<AtlasMapLabel> _labels = const [];
-  (List<AtlasMapPoint>, Size, double, Offset, Size?)? _labelKey;
+  final _regionPainters = <String, TextPainter>{};
+  List<AtlasMapLabel> _regionLabels = const [];
+  (Size, double)? _regionKey;
 
-  AtlasCartography resolveCartography(Size size) {
-    if (!_cartography.containsKey(size) && _cartography.length >= 4) {
-      _cartography.remove(_cartography.keys.first);
-    }
-    return _cartography.putIfAbsent(size, () => AtlasCartography(size));
-  }
+  static const regionStyle = TextStyle(
+    color: Color(0xFFF4F7FB),
+    fontSize: 13,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 4.2,
+    shadows: [
+      Shadow(color: Color(0xCC000000), offset: Offset(0, 1.2), blurRadius: 3),
+    ],
+  );
 
   List<AtlasMapPoint> resolvePoints({
     required List<AtlasPin> pins,
     required AtlasSafehouse? safehouse,
     required String? selectedPinId,
     required Set<String> radarPinIds,
+    Set<String> completedPinIds = const {},
+    Set<String> shieldedPinIds = const {},
   }) {
     if (listEquals(_pins, pins) &&
         identical(_safehouse, safehouse) &&
         _selectedPinId == selectedPinId &&
-        setEquals(_radarPinIds, radarPinIds)) {
+        setEquals(_radarPinIds, radarPinIds) &&
+        setEquals(_completedPinIds, completedPinIds) &&
+        setEquals(_shieldedPinIds, shieldedPinIds)) {
       return _points;
     }
     _pins = pins;
     _safehouse = safehouse;
     _selectedPinId = selectedPinId;
     _radarPinIds = Set.unmodifiable(radarPinIds);
+    _completedPinIds = Set.unmodifiable(completedPinIds);
+    _shieldedPinIds = Set.unmodifiable(shieldedPinIds);
     return _points = List.unmodifiable([
       for (final pin in pins)
         projectAtlasPin(
           pin,
           isPrimary: pin.id == selectedPinId || radarPinIds.contains(pin.id),
           isRadar: radarPinIds.contains(pin.id),
+          isCompleted: completedPinIds.contains(pin.id),
+          isShielded: shieldedPinIds.contains(pin.id),
         ),
       if (safehouse != null) projectAtlasSafehouse(safehouse),
     ]);
@@ -81,7 +88,8 @@ class AtlasGeometryCache {
       final a = previous[index];
       final b = points[index];
       if (a.id != b.id || a.x != b.x || a.y != b.y ||
-          a.kind != b.kind || a.category != b.category) {
+          a.kind != b.kind || a.category != b.category ||
+          a.isShielded != b.isShielded) {
         return false;
       }
     }
@@ -97,181 +105,53 @@ class AtlasGeometryCache {
     _clusters.clear();
   }
 
-  List<AtlasMapGridLabel> resolveGridLabels() =>
-      _gridLabels ??= List.unmodifiable([
-        for (var column = 0; column < 5; column++)
-          for (var row = 0; row < 5; row++)
-            AtlasMapGridLabel(
-              text: '${'GHIJK'[column]}${row + 8}',
-              x: (column + .08) / 5,
-              y: (row + .07) / 5,
-              textPainter: _layout(
-                '${'GHIJK'[column]}${row + 8}',
-                const TextStyle(
-                  color: Color(0xB09BC5E8),
-                  fontSize: 8,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: .5,
-                ),
-                40,
-              ),
-            ),
-      ]);
-
-  List<AtlasMapLabel> resolveLabels(
-    List<AtlasMapPoint> points,
-    Size size, {
-    required double scale,
-    Offset viewportOffset = Offset.zero,
-    Size? viewportSize,
-  }) {
-    if (size.width <= 4 || size.height <= 4) return const [];
-    final key = (points, size, scale, viewportOffset, viewportSize);
-    if (_labelKey == key) return _labels;
-    _labelKey = key;
-    final screen = size * scale;
-    final viewport = viewportSize;
-    final blocked = <Rect>[
-      if (viewport != null) ...atlasMapHudExclusions(viewport),
-    ];
-
-    AtlasMapLabel? build(String id, String text, Offset anchor, AtlasMapLabelKind kind,
-        {bool secondary = false}) {
-      final style = switch (kind) {
-        AtlasMapLabelKind.place => TextStyle(
-            color: secondary ? AtlasMapPalette.text : AtlasMapPalette.accent,
-            fontSize: secondary ? 11 : 12,
-            fontWeight: FontWeight.w700,
-          ),
-        AtlasMapLabelKind.district => const TextStyle(
-            color: AtlasMapPalette.text,
-            fontSize: 9,
-            fontWeight: FontWeight.w800,
-            letterSpacing: .8,
-          ),
-        AtlasMapLabelKind.water => const TextStyle(
-            color: AtlasMapPalette.muted,
-            fontSize: 9,
-            fontStyle: FontStyle.italic,
-            letterSpacing: 1.1,
-          ),
-      };
-      final padX = kind == AtlasMapLabelKind.water ? 2 : 6;
-      final padY = kind == AtlasMapLabelKind.water ? 2 : 4;
-      final painter = _layout(text, style, math.max(1.0, math.min(140.0, size.width * .42 - 12)));
-      final width = painter.width + padX * 2;
-      final height = painter.height + padY * 2;
-      final place = kind == AtlasMapLabelKind.place;
-      final pin = Offset(anchor.dx * screen.width, anchor.dy * screen.height);
-      double left;
-      double top;
-      if (place && viewport != null) {
-        // Zoomed pin labels are placed in viewport space: inside the screen
-        // edges and clear of HUD controls and district banners.
-        final onScreen = pin + viewportOffset;
-        if (!(Offset.zero & viewport).contains(onScreen)) return null;
-        Rect? chosen;
-        for (final candidate in [
-          Offset(onScreen.dx + 11, onScreen.dy - height - 4),
-          Offset(onScreen.dx + 11, onScreen.dy + 4),
-          Offset(onScreen.dx - width - 11, onScreen.dy - height - 4),
-          Offset(onScreen.dx - width - 11, onScreen.dy + 4),
-        ]) {
-          final rect = Rect.fromLTWH(
-            clampAtlasLabelLeft(candidate.dx, width, viewport.width),
-            candidate.dy.clamp(2.0, math.max(2.0, viewport.height - height - 2)).toDouble(),
-            width,
-            height,
-          );
-          if (!blocked.any(rect.overlaps)) {
-            chosen = rect;
-            break;
-          }
-        }
-        if (chosen == null) return null;
-        left = chosen.left - viewportOffset.dx;
-        top = chosen.top - viewportOffset.dy;
-      } else {
-        final x = pin.dx + (place ? 11 : -width / 2);
-        final y = pin.dy - (place ? height + 4 : height / 2);
-        left = x.clamp(2.0, math.max(2.0, screen.width - width - 2)).toDouble();
-        top = y.clamp(2.0, math.max(2.0, screen.height - height - 2)).toDouble();
-      }
-      return AtlasMapLabel(
-        pointId: id,
-        text: text,
-        left: left / scale,
-        top: top / scale,
-        width: width,
-        height: height,
-        secondary: secondary,
-        kind: kind,
-        textPainter: painter,
-      );
+  /// Region names for a map of [size] at [scale]. Overlapping names are
+  /// dropped in anchor order via a 2D collision grid; empty once faded out.
+  List<AtlasMapLabel> resolveRegionLabels(Size size, {required double scale}) {
+    if (size.width <= 4 || size.height <= 4 || atlasRegionLabelOpacity(scale) <= 0) {
+      return const [];
     }
-
-    final districts = [
-      for (final district in atlasDistrictAnchors.entries)
-        build('district:${district.key}', district.key, district.value, AtlasMapLabelKind.district)!,
-    ];
-    for (final district in districts) {
-      blocked.add(Rect.fromLTWH(
-        district.left * scale + viewportOffset.dx,
-        district.top * scale + viewportOffset.dy,
-        district.width,
-        district.height,
-      ));
-    }
-
+    final key = (size, scale);
+    if (_regionKey == key) return _regionLabels;
+    _regionKey = key;
+    final grid = AtlasLabelCollisionGrid();
     final labels = <AtlasMapLabel>[];
-    void addPoint(AtlasMapPoint point) {
-      final label = build(
-        point.id, point.label, Offset(point.x, point.y), AtlasMapLabelKind.place,
-        secondary: !point.isPrimary,
+    for (final region in atlasRegionAnchors.entries) {
+      final painter = _regionPainters.putIfAbsent(
+        region.key,
+        () => TextPainter(
+          text: TextSpan(text: region.key, style: regionStyle),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(),
       );
-      if (label != null) labels.add(label);
-    }
-
-    if (scale >= 1.80) {
-      for (final point in points.where((point) => point.id == _selectedPinId)) {
-        addPoint(point);
+      final center = Offset(
+        region.value.dx * size.width * scale,
+        region.value.dy * size.height * scale,
+      );
+      final rect = Rect.fromCenter(
+        center: center,
+        width: painter.width + 8,
+        height: painter.height + 4,
+      );
+      if (grid.tryInsert(rect)) {
+        labels.add(AtlasMapLabel(
+          text: region.key,
+          anchor: region.value,
+          rect: rect,
+          textPainter: painter,
+        ));
       }
     }
-    labels.addAll(districts);
-    if (scale >= 1.80) {
-      for (final point in points.where((point) => point.isPrimary && point.id != _selectedPinId)) {
-        addPoint(point);
-      }
-      for (final point in points.where((point) => !point.isPrimary)) {
-        addPoint(point);
-      }
-    }
-    labels.add(build('water:north', 'NÖRDLICHE SEE', const Offset(.53, .05), AtlasMapLabelKind.water)!);
-    labels.add(build('water:south', 'OFFENE SEE', const Offset(.38, .96), AtlasMapLabelKind.water)!);
-    final indices = suppressAtlasLabelCollisions(
-      [
-        for (final label in labels)
-          Rect.fromLTWH(label.left * scale, label.top * scale, label.width, label.height),
-      ],
-      priorityOrder: List.generate(labels.length, (index) => index),
-    );
-    return _labels = List.unmodifiable(indices.map((index) => labels[index]));
+    return _regionLabels = List.unmodifiable(labels);
   }
-
-  TextPainter _layout(String text, TextStyle style, double width) =>
-      _text.putIfAbsent((text, style, width), () => TextPainter(
-            text: TextSpan(text: text, style: style),
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-            ellipsis: '…',
-          )..layout(maxWidth: width));
 
   void dispose() {
     _clearClusters();
-    for (final painter in _text.values) {
+    for (final painter in _regionPainters.values) {
       painter.dispose();
     }
-    _text.clear();
-    _cartography.clear();
+    _regionPainters.clear();
+    _regionLabels = const [];
   }
 }

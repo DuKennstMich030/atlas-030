@@ -1,8 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../config/app_config.dart';
+import '../core/companion/world_pack/world_pack_models.dart';
+import '../core/companion/world_pack/world_pack_validator.dart';
 import '../models/atlas_chapter.dart';
 import '../models/atlas_code.dart';
 import '../models/atlas_contract.dart';
@@ -63,6 +66,29 @@ class AtlasRepository {
       : _loadAsset = loadAsset ?? rootBundle.loadString;
 
   final AssetTextLoader _loadAsset;
+
+  /// Trusted world packs from `assets/data/`; missing or broken assets are
+  /// skipped so the built-in world always remains available.
+  Future<List<WorldPackData>> loadBundledWorldPacks() async {
+    final packs = <WorldPackData>[];
+    for (final asset in AppConfig.bundledWorldPackAssets) {
+      try {
+        final result = const WorldPackValidator().validate(
+          await _loadAsset(asset),
+          trusted: true,
+        );
+        final pack = result.pack;
+        if (pack != null && packs.every((item) => item.packId != pack.packId)) {
+          packs.add(pack);
+        } else if (pack == null) {
+          debugPrint('ATLAS 030: $asset ${result.errors.join(' ')}');
+        }
+      } catch (error) {
+        debugPrint('ATLAS 030: $asset unavailable (${error.runtimeType})');
+      }
+    }
+    return List.unmodifiable(packs);
+  }
 
   Future<AtlasCatalog> loadCatalog() async {
     final loaded = await Future.wait<Object>([

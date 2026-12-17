@@ -4,8 +4,8 @@ import '../../config/app_config.dart';
 import '../../core/companion/companion_data.dart';
 import 'atlas_artwork_view.dart';
 
-/// Maps a district name such as `Altstadt-Kai` to its artwork id
-/// (`altstadt_kai`); umlauts are transliterated (`Südkap` → `suedkap`).
+/// Maps a district name such as `Port Gellhorn` to its artwork id
+/// (`port_gellhorn`); umlauts are transliterated (`Südküste` → `suedkueste`).
 String atlasDistrictArtworkId(String district) {
   final lower = district.trim().toLowerCase();
   final buffer = StringBuffer();
@@ -76,37 +76,37 @@ class _DistrictPalette {
 }
 
 const _districtPalettes = <String, _DistrictPalette>{
-  'nordhafen': _DistrictPalette(
+  'vice_city': _DistrictPalette(
     Color(0xFF0B1A33),
     Color(0xFF2BB3C0),
     Color(0xFF06263D),
     Color(0xFF7FE7F2),
   ),
-  'altstadt_kai': _DistrictPalette(
+  'ambrosia': _DistrictPalette(
     Color(0xFF1C1030),
     Color(0xFFFF9E5E),
     Color(0xFF102A44),
     Color(0xFFFFC38A),
   ),
-  'korallenbucht': _DistrictPalette(
+  'leonida_keys': _DistrictPalette(
     Color(0xFF062A33),
     Color(0xFF1DE9B6),
     Color(0xFF07434A),
     Color(0xFFFF7F6E),
   ),
-  'industrie_pier': _DistrictPalette(
+  'port_gellhorn': _DistrictPalette(
     Color(0xFF12161F),
     Color(0xFFFFB300),
     Color(0xFF141E2A),
     Color(0xFFFFD54F),
   ),
-  'lagunen_insel': _DistrictPalette(
+  'grassrivers': _DistrictPalette(
     Color(0xFF0A2340),
     Color(0xFF64FFDA),
     Color(0xFF0B3B5A),
     Color(0xFFB2FFF2),
   ),
-  'suedkap': _DistrictPalette(
+  'mount_kalaga': _DistrictPalette(
     Color(0xFF0D131A),
     Color(0xFF40C4FF),
     Color(0xFF101F2A),

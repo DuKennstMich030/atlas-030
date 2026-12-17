@@ -590,12 +590,7 @@
       "missable": false,
       "tip": "Fester 5-stelliger Safe-Code: 23554. Haftbombe möglich.",
       "reward": "Bargeld"
-    },
-    {
-      "id": "sf_frampton_bunker",
-      "title": "Frampton Bunker",
-      "district": "Mount Kalaga",
-      "category": "stash",
-      "x": 0.205,
-      "y": 0.201,
-      "chapt
+    }
+  ],
+  "safeCodes": []
+}

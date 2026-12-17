@@ -10,6 +10,8 @@ class AtlasPin {
     required this.missable,
     required this.tip,
     this.reward = '',
+    this.spoilerHint = '',
+    this.safeCode = '',
   });
 
   final String id;
@@ -22,6 +24,12 @@ class AtlasPin {
   final bool missable;
   final String tip;
   final String reward;
+
+  /// Optional vague hint shown while the spoiler shield hides the full tip.
+  final String spoilerHint;
+
+  /// Optional explicit code; only revealed at the exact spoiler level.
+  final String safeCode;
 
   String get categoryLabel => atlasPinCategoryLabel(category);
 
@@ -36,7 +44,14 @@ class AtlasPin {
         missable: _boolean(json, 'missable'),
         tip: _string(json, 'tip'),
         reward: json.containsKey('reward') ? _string(json, 'reward') : '',
+        spoilerHint: _optional(json, 'spoilerHint'),
+        safeCode: _optional(json, 'safeCode'),
       );
+
+  static String _optional(Map<String, Object?> json, String key) {
+    final value = json[key];
+    return value is String ? value.trim() : '';
+  }
 
   static String _string(Map<String, Object?> json, String key) {
     final value = json[key];

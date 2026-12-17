@@ -140,9 +140,15 @@ void main() {
       expect(tie.percent, 50);
 
       final none = ShareCardDistrictStat.favoriteOf(pins, {'unbekannt'});
-      expect(none.nameDe, 'Nordhafen');
+      expect(none.nameDe, 'Altstadt-Kai');
       expect(none.completed, 0);
-      expect(none.total, 4);
+      expect(none.total, 2);
+      final vice = ShareCardDistrictStat.favoriteOf(
+        [...pins, _pin('v0', ShareCardDistrictStat.fallbackNameDe)],
+        const {},
+      );
+      expect(vice.nameDe, 'Vice City');
+      expect(vice.total, 1);
     });
 
     test('progress card formats KPIs, captions and file names in German', () {
@@ -837,6 +843,8 @@ Future<AtlasState> _loadState() async {
   SharedPreferences.setMockInitialValues({
     'atlas_onboarding_completed': true,
     AppConfig.movingScenesPreferenceKey: false,
+    // These suites exercise the legacy Standard-Atlas world.
+    AppConfig.activePackPreferenceKey: AppConfig.builtinPackId,
   });
   final state = AtlasState(
     repository: AtlasRepository(

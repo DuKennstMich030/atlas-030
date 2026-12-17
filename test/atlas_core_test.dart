@@ -8,7 +8,6 @@ import 'package:atlas_030/screens/discover_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/atlas_search_engine.dart';
 import 'package:atlas_030/services/atlas_world_settings.dart';
-import 'package:atlas_030/widgets/map/atlas_cartography.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/material.dart';
@@ -107,121 +106,109 @@ void main() {
     }
   });
 
-  test('map pin labels stay hidden in overview and prioritize selection', () {
-    final pins = [
-      const AtlasPin(
-        id: 'p01',
-        title: 'Erster Ort',
-        district: 'Nordhafen',
-        category: 'landmark',
-        x: 0.4,
-        y: 0.5,
-        chapterMin: 1,
-        missable: false,
-        tip: 'Ein Hinweis.',
-      ),
-      const AtlasPin(
-        id: 'p02',
-        title: 'Zweiter Ort',
-        district: 'Nordhafen',
-        category: 'intel',
-        x: 0.405,
-        y: 0.5,
-        chapterMin: 1,
-        missable: false,
-        tip: 'Ein weiterer Hinweis.',
-      ),
-    ];
+  test('region names cover the six Leonida regions and fade out by 2.0x', () {
     final cache = AtlasGeometryCache();
-    final points = cache.resolvePoints(
-      pins: pins,
-      safehouse: null,
-      selectedPinId: 'p01',
-      radarPinIds: const {'p01', 'p02'},
-    );
-
-    final overview = cache.resolveLabels(points, const Size(400, 300), scale: 1);
-    expect(overview.where((label) => label.kind == AtlasMapLabelKind.place), isEmpty);
-    expect(overview.where((label) => label.kind == AtlasMapLabelKind.district)
-        .map((label) => label.text), unorderedEquals([
-      'NORDHAFEN', 'ALTSTADT-KAI', 'KORALLENBUCHT', 'INDUSTRIE-PIER',
-      'LAGUNEN-INSEL', 'SÜDKAP',
+    final overview = cache.resolveRegionLabels(const Size(800, 800), scale: 1);
+    expect(overview.map((label) => label.text), unorderedEquals([
+      'VICE CITY', 'LEONIDA KEYS', 'GRASSRIVERS', 'PORT GELLHORN',
+      'AMBROSIA', 'MOUNT KALAGA',
     ]));
+    expect(atlasRegionLabelOpacity(1.6), 1);
+    expect(atlasRegionLabelOpacity(1.8), closeTo(.5, 1e-9));
+    expect(atlasRegionLabelOpacity(2.0), 0);
+    expect(cache.resolveRegionLabels(const Size(800, 800), scale: 2), isEmpty);
 
-    final zoomed = cache.resolveLabels(points, const Size(400, 300), scale: 2);
-    expect(zoomed.any((label) => label.pointId == 'p01'), isTrue);
-    expect(zoomed.any((label) => label.pointId == 'p02'), isFalse);
+    final crowded = cache.resolveRegionLabels(const Size(160, 160), scale: 1);
+    expect(crowded.length, lessThan(6));
+    for (final (index, label) in crowded.indexed) {
+      for (final other in crowded.skip(index + 1)) {
+        expect(label.rect.overlaps(other.rect), isFalse, reason: label.text);
+      }
+    }
     cache.dispose();
   });
 
-  test('zoomed pin labels stay inside the viewport and clear of HUD and banners',
-      () {
-    AtlasPin pin(String id, double x, double y) => AtlasPin(
+  test('collision grid rejects overlaps across cell borders only', () {
+    final grid = AtlasLabelCollisionGrid(cellSize: 50);
+    expect(grid.tryInsert(const Rect.fromLTWH(40, 40, 30, 20)), isTrue);
+    expect(grid.tryInsert(const Rect.fromLTWH(60, 50, 30, 20)), isFalse);
+    expect(grid.tryInsert(const Rect.fromLTWH(71, 40, 30, 20)), isTrue);
+    expect(grid.overlaps(const Rect.fromLTWH(0, 0, 10, 10)), isFalse);
+  });
+
+  test('shielded pins become unclustered search circles near the pin', () {
+    AtlasPin pin(String id, String category) => AtlasPin(
           id: id,
-          title: 'Ort mit langem Namen $id',
-          district: 'Nordhafen',
-          category: 'landmark',
-          x: x,
-          y: y,
+          title: 'Ort $id',
+          district: 'Vice City',
+          category: category,
+          x: .5,
+          y: .5,
           chapterMin: 1,
           missable: false,
-          tip: 'Hinweis.',
+          tip: 'Safe-Code: 4242.',
         );
-    final pins = [
-      pin('edge-right', .99, .25),
-      pin('edge-left', .505, .25),
-      pin('offscreen', .30, .25),
-      pin('hud-corner', .51, .02),
-      for (var index = 0; index < 8; index++)
-        pin('spread-$index', .55 + index * .05, .12 + index * .05),
-    ];
-    final cache = AtlasGeometryCache();
-    final points = cache.resolvePoints(
+    final pins = [pin('a', 'safe'), pin('b', 'safe'), pin('c', 'landmark')];
+    final shielded = {
+      for (final item in pins)
+        if (item.isShieldedAt(AtlasSpoilerLevel.searchCircle, completed: false))
+          item.id,
+    };
+    expect(shielded, {'a', 'b'});
+    final points = AtlasGeometryCache().resolvePoints(
       pins: pins,
       safehouse: null,
-      selectedPinId: 'edge-right',
+      selectedPinId: null,
       radarPinIds: const {},
+      shieldedPinIds: shielded,
     );
-    const viewport = Size(400, 300);
-    const scale = 2.0;
-    const offset = Offset(-400, 0);
-    final labels = cache.resolveLabels(
-      points,
-      viewport,
-      scale: scale,
-      viewportOffset: offset,
-      viewportSize: viewport,
-    );
-    Rect onScreen(AtlasMapLabel label) => Rect.fromLTWH(
-          label.left * scale + offset.dx,
-          label.top * scale + offset.dy,
-          label.width,
-          label.height,
-        );
-    final places = labels.where((label) => label.kind == AtlasMapLabelKind.place);
-    final districts = labels.where((label) => label.kind == AtlasMapLabelKind.district);
-    expect(places.map((label) => label.pointId), contains('edge-right'));
-    expect(places.map((label) => label.pointId), isNot(contains('offscreen')));
-    final hud = atlasMapHudExclusions(viewport);
-    for (final label in places) {
-      final rect = onScreen(label);
-      expect(rect.left, greaterThanOrEqualTo(atlasLabelEdgeInset));
-      expect(rect.right, lessThanOrEqualTo(viewport.width - atlasLabelEdgeInset));
-      expect(hud.any(rect.overlaps), isFalse, reason: label.pointId);
-      expect(districts.any((district) => onScreen(district).overlaps(rect)), isFalse,
-          reason: label.pointId);
-    }
-    cache.dispose();
+    final circle = points.first;
+    expect(circle.isShielded, isTrue);
+    expect(Offset(circle.x, circle.y), pins.first.searchCircleCenter);
+    expect((Offset(circle.x, circle.y) - const Offset(.5, .5)).distance,
+        lessThan(atlasSearchCircleRadius));
+    expect(clusterAtlasMapPoints(points, zoomBucket: 0), isEmpty);
   });
 
-  test('overview clusters are nudged away from ALTSTADT-KAI and KORALLENBUCHT', () {
-    for (final name in ['ALTSTADT-KAI', 'KORALLENBUCHT']) {
-      final banner = atlasDistrictAnchors[name]!;
-      final nudged = nudgeAtlasClusterAnchor(banner + const Offset(.01, .005));
-      expect((nudged - banner).distance, greaterThanOrEqualTo(.0749));
-    }
-    const far = Offset(.9, .9);
-    expect(nudgeAtlasClusterAnchor(far), far);
+  test('spoiler shield masks codes until the exact level', () {
+    const pin = AtlasPin(
+      id: 'vault',
+      title: 'Tresor',
+      district: 'Vice City',
+      category: 'safe',
+      x: .5,
+      y: .5,
+      chapterMin: 1,
+      missable: true,
+      tip: 'Tür: 010317, Safe: 2975. Treffen nach 02:00 Uhr (Code 80085).',
+    );
+    expect(pin.revealedSafeCode, '010317 · 2975 · 80085');
+    expect(pin.tipAt(AtlasSpoilerLevel.searchCircle, completed: false), isEmpty);
+    expect(
+      pin.tipAt(AtlasSpoilerLevel.hint, completed: false),
+      'Tür: ••••••, Safe: ••••. Treffen nach 02:00 Uhr (Code •••••).',
+    );
+    expect(pin.tipAt(AtlasSpoilerLevel.exact, completed: false), pin.tip);
+    expect(pin.tipAt(AtlasSpoilerLevel.hint, completed: true), pin.tip);
+
+    const hinted = AtlasPin(
+      id: 'hinted',
+      title: 'Versteck',
+      district: 'Vice City',
+      category: 'stash',
+      x: .5,
+      y: .5,
+      chapterMin: 1,
+      missable: false,
+      tip: 'Der Code 7777 klebt am Spind.',
+      spoilerHint: 'Schau in die Umkleide.',
+      safeCode: '7777',
+    );
+    expect(hinted.revealedSafeCode, '7777');
+    expect(hinted.tipAt(AtlasSpoilerLevel.searchCircle, completed: false),
+        'Schau in die Umkleide.');
+    expect(atlasMaskSecretCodes('PIN 7777 merken', safeCode: '7777'),
+        'PIN •••• merken');
   });
 
   test('bundled catalogs contain the required owned records', () async {

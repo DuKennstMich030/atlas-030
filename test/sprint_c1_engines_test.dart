@@ -10,6 +10,7 @@ import 'package:atlas_030/core/companion/trophies/trophy_notification_queue.dart
 import 'package:atlas_030/core/companion/world_pack/world_pack_engine.dart';
 import 'package:atlas_030/core/companion/world_pack/world_pack_validator.dart';
 import 'package:atlas_030/models/atlas_pin.dart';
+import 'package:atlas_030/services/data_sanitizer.dart';
 import 'package:atlas_030/services/schema_migration_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -156,6 +157,94 @@ void main() {
 
   group('World packs', () {
     const validator = WorldPackValidator();
+
+    test('bundled packs skip the checksum, imports keep it and stay read-only',
+        () async {
+      final tampered = jsonEncode({
+        ..._pack(id: 'bundled_030'),
+        'checksum': 'deadbeef',
+        'pins': [
+          {..._pin, 'spoilerHint': 'Am Kai.', 'safeCode': '4242'},
+        ],
+      });
+      expect(validator.validate(tampered).errors.single, contains('Prüfsumme'));
+      final bundled = validator.validate(tampered, trusted: true).pack!;
+      expect(bundled.pins.single.spoilerHint, 'Am Kai.');
+      expect(bundled.pins.single.safeCode, '4242');
+      expect(validator.validate(bundled.exportJson()).pack!.pins.single.safeCode,
+          '4242');
+
+      final prefs = await _preferences();
+      final engine = WorldPackEngine(prefs, bundledPacks: [bundled]);
+      expect(engine.installedPacks.single.packId, 'bundled_030');
+      expect(engine.isInstalled('bundled_030'), isFalse);
+      expect(await engine.deletePack('bundled_030'), isFalse);
+      expect(await engine.switchPack('bundled_030'), isTrue);
+      expect(engine.activeCustomPack, same(bundled));
+      expect((await engine.installPack(jsonEncode(_pack(id: 'bundled_030')))).isValid,
+          isTrue);
+      expect(engine.activeCustomPack!.pins.single.safeCode, isEmpty);
+      expect(await engine.deletePack('bundled_030'), isTrue);
+      expect(engine.activeCustomPack, same(bundled));
+    });
+
+    test('sanitizer picks the bundled default once and cleans stale entries',
+        () async {
+      var prefs = await _preferences();
+      await DataSanitizer(prefs).applyBundledDefault('leonida_vice_city_v1');
+      expect(prefs.get(AppConfig.activePackPreferenceKey), 'leonida_vice_city_v1');
+      await prefs.setString(AppConfig.activePackPreferenceKey, AppConfig.builtinPackId);
+      await DataSanitizer(prefs).applyBundledDefault('leonida_vice_city_v1');
+      expect(prefs.get(AppConfig.activePackPreferenceKey), AppConfig.builtinPackId);
+
+      prefs = await _preferences({
+        AppConfig.activePackPreferenceKey: AppConfig.builtinPackId,
+        AppConfig.storageSchemaVersionPreferenceKey: 9,
+      });
+      await DataSanitizer(prefs).applyBundledDefault('leonida_vice_city_v1');
+      expect(prefs.get(AppConfig.activePackPreferenceKey), 'leonida_vice_city_v1');
+
+      prefs = await _preferences({
+        AppConfig.activePackPreferenceKey: 'gone_pack',
+        AppConfig.installedPacksPreferenceKey: jsonEncode([_pack(), _pack(), 7]),
+        AppConfig.packProgressKey('coast_030'): ['p01', 'p01', 'zz'],
+        AppConfig.packProgressKey('gone_pack'): ['p01'],
+        AppConfig.packRouteKey('gone_pack'): ['p01'],
+        AppConfig.completedPinIdsPreferenceKey: ['b2', 'b1', 'b2'],
+        AppConfig.dailyHuntPreferenceKey:
+            jsonEncode({'coast_030': {}, 'gone_pack': {}}),
+        AppConfig.worldThemePreferenceKey: 'Südkap-Sturm',
+      });
+      final changes = await DataSanitizer(prefs).sanitize(knownPinIds: {
+        AppConfig.builtinPackId: {'b1', 'b2'},
+        'leonida_vice_city_v1': {'l1'},
+      });
+      expect(changes, 8);
+      expect(jsonDecode(prefs.getString(AppConfig.installedPacksPreferenceKey)!),
+          hasLength(1));
+      expect(prefs.get(AppConfig.activePackPreferenceKey), 'leonida_vice_city_v1');
+      expect(prefs.getStringList(AppConfig.packProgressKey('coast_030')), ['p01']);
+      expect(prefs.containsKey(AppConfig.packProgressKey('gone_pack')), isFalse);
+      expect(prefs.containsKey(AppConfig.packRouteKey('gone_pack')), isFalse);
+      expect(prefs.getStringList(AppConfig.completedPinIdsPreferenceKey), ['b2', 'b1']);
+      expect(jsonDecode(prefs.getString(AppConfig.dailyHuntPreferenceKey)!),
+          {'coast_030': {}});
+      expect(prefs.get(AppConfig.worldThemePreferenceKey), 'Kalaga-Sturm');
+      expect(DataSanitizer.dedupePackItems('a', ['x', 'x', 'y'], {'x'}), ['x']);
+
+      // A configured bundled pack whose asset failed to load keeps its data.
+      prefs = await _preferences({
+        AppConfig.activePackPreferenceKey: 'leonida_vice_city_v1',
+        AppConfig.packProgressKey('leonida_vice_city_v1'): ['l1', 'l1', 'l2'],
+      });
+      await DataSanitizer(prefs).sanitize(
+        knownPinIds: {AppConfig.builtinPackId: {'b1'}},
+        protectedPackIds: {'leonida_vice_city_v1'},
+      );
+      expect(prefs.get(AppConfig.activePackPreferenceKey), 'leonida_vice_city_v1');
+      expect(prefs.getStringList(AppConfig.packProgressKey('leonida_vice_city_v1')),
+          ['l1', 'l2']);
+    });
 
     test('rejects malformed structures, reserved IDs and duplicate pins', () {
       for (final data in [
