@@ -10,6 +10,7 @@ import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/screens/home_launcher_screen.dart';
 import 'package:atlas_030/screens/world_pack_manager_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
+import 'package:atlas_030/services/map_image_store.dart';
 import 'package:atlas_030/services/platform_bridge_service.dart';
 import 'package:atlas_030/theme/atlas_theme.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
@@ -46,6 +47,7 @@ String _pack({List<Object> pins = const [_pin]}) => jsonEncode({
 
 Future<AtlasState> _load() async {
   final state = AtlasState(
+    mapImages: MapImageStore.memory(),
     repository: AtlasRepository(
       loadAsset: (path) => rootBundle.loadString(path, cache: false),
     ),
@@ -248,12 +250,10 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
       '+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     );
-    await tester.runAsync(() => state.setCustomMapImage(_id, bytes));
-    addTearDown(() => state.clearCustomMapImage(_id));
+    await state.setCustomMapImage(_id, bytes);
     await state.switchWorldPack(AppConfig.builtinPackId);
     expect(state.activeCustomMapImageBytes, isNull);
-    await state.flushPendingSaves();
-    await tester.runAsync(() => state.switchWorldPack(_id));
+    await state.switchWorldPack(_id);
     expect(state.activeCustomMapImageBytes, orderedEquals(bytes));
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: state,
@@ -265,7 +265,7 @@ void main() {
     expect(artwork, findsNothing);
     expect(find.byWidgetPredicate((widget) =>
         widget is Image && widget.gaplessPlayback && widget.fit == BoxFit.fill), findsOneWidget);
-    await tester.runAsync(() => state.clearCustomMapImage(_id));
+    await state.clearCustomMapImage(_id);
     await tester.pump();
     expect(artwork, findsOneWidget);
     expect(tester.takeException(), isNull);

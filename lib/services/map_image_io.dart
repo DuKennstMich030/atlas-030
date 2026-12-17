@@ -3,16 +3,24 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
-class MapImageCache {
+import 'map_image_memory.dart' show MemoryImageCache;
+
+export 'map_image_memory.dart' show MemoryImageCache;
+
+MemoryImageCache createImageCache() => _FileImageCache();
+
+class _FileImageCache implements MemoryImageCache {
   File _file(String name) {
     // Mobile runners provide an app-private temporary directory.
-    final home = Platform.environment['HOME'] ?? Platform.environment['LOCALAPPDATA'];
+    final home = Platform.environment['HOME'] ??
+        Platform.environment['LOCALAPPDATA'];
     final path = Platform.isAndroid || Platform.isIOS || home == null
         ? Directory.systemTemp.path
         : '$home/.cache/atlas030';
     return File('$path/$name');
   }
 
+  @override
   Future<Uint8List?> read(String name, int limit) async {
     try {
       final file = _file(name);
@@ -26,6 +34,7 @@ class MapImageCache {
     }
   }
 
+  @override
   Future<void> write(String name, Uint8List bytes) async {
     try {
       final file = _file(name);
@@ -37,6 +46,7 @@ class MapImageCache {
     }
   }
 
+  @override
   Future<void> clear(String name) async {
     try {
       final file = _file(name);

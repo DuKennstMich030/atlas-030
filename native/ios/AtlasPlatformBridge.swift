@@ -94,14 +94,17 @@ final class AtlasPlatformBridge: NSObject, FlutterPlugin, UIDocumentPickerDelega
     }
     DispatchQueue.global(qos: .userInitiated).async {
       do {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { file.closeFile() }
         let limit = (pick.json ? 5 : 3) * 1024 * 1024
-        let data = try file.read(upToCount: limit + 1) ?? Data()
-        DispatchQueue.main.async {
-          if data.count > limit {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        guard let size = size, size <= limit else {
+          DispatchQueue.main.async {
             pick.result(FlutterError(code: "size_limit", message: nil, details: nil))
-          } else if pick.json {
+          }
+          return
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        DispatchQueue.main.async {
+          if pick.json {
             pick.result(String(data: data, encoding: .utf8))
           } else {
             pick.result(FlutterStandardTypedData(bytes: data))
@@ -135,7 +138,7 @@ final class AtlasPlatformBridge: NSObject, FlutterPlugin, UIDocumentPickerDelega
       options: [.skipsHiddenFiles]
     ) else { return }
     let cutoff = Date().addingTimeInterval(-staleAfter)
-    for file in files where file.lastPathComponent.hasPrefix("atlas030_") {
+    for file in files where file.pathExtension == "png" && file.lastPathComponent.hasPrefix("atlas030_") {
       let values = try? file.resourceValues(forKeys: [.contentModificationDateKey])
       if let modified = values?.contentModificationDate, modified < cutoff {
         try? manager.removeItem(at: file)

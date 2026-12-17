@@ -103,8 +103,8 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
     final bytes = await _bridge.pickMapImageBytes();
     if (!mounted) return;
     if (bytes == null) {
-      _notice('Kein Bild ausgewählt. Die Dateiauswahl erfordert die App auf '
-          'Android oder iOS. Maximal 3 MiB.');
+      _notice('Kein Bild ausgewählt. Wähle in der Android- oder iOS-App '
+          'ein Bild bis 3 MiB.');
       return;
     }
     await state.setCustomMapImage(id, bytes);
@@ -114,7 +114,8 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
-    final streaming = StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false;
+    final streaming =
+        StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false;
     final packs = state.installedWorldPacks;
     return Scaffold(
       appBar: AppBar(
@@ -141,7 +142,11 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
                     child: const Text('JSON-Weltpaket importieren'),
                   ),
                 for (final (index, pack) in packs.indexed)
-                  _packCard(state, pack, index, streaming),
+                  if (pack.packId == state.activePackId)
+                    _packCard(state, pack, index, streaming),
+                for (final (index, pack) in packs.indexed)
+                  if (pack.packId != state.activePackId)
+                    _packCard(state, pack, index, streaming),
               ],
             ),
           ),
@@ -150,7 +155,12 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
     );
   }
 
-  Widget _packCard(AtlasState state, WorldPackData pack, int index, bool streaming) {
+  Widget _packCard(
+    AtlasState state,
+    WorldPackData pack,
+    int index,
+    bool streaming,
+  ) {
     final id = pack.packId;
     final active = id == state.activePackId;
     final builtin = id == AppConfig.builtinPackId;
@@ -180,12 +190,10 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
                   ),
               ],
             ),
-            if (!streaming)
-              Text(
-                '${manifest.author} · Version ${manifest.version}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+            if (!streaming) ...[
+              Text(manifest.author, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text('Version ${manifest.version}'),
+            ],
             Text(count == 1 ? '1 Ort' : '$count Orte'),
             Wrap(
               spacing: 4,
@@ -269,10 +277,11 @@ class _ImportSheetState extends State<_ImportSheet> {
       debugPrint('ATLAS 030 clipboard unavailable');
     }
     if (!mounted) return;
+    final source = text;
     setState(() {
       _busy = false;
-      if (text != null && text.isNotEmpty) {
-        _controller.text = text;
+      if (source != null && source.isNotEmpty) {
+        _controller.text = source;
         _message = null;
       } else {
         _message = file
@@ -325,7 +334,11 @@ class _ImportSheetState extends State<_ImportSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('JSON-Weltpaket importieren', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                'JSON-Weltpaket importieren',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const Text('Eine vorhandene Paket-ID aktualisiert das Weltpaket.'),
               const SizedBox(height: 12),
               TextField(
                 controller: _controller,

@@ -53,12 +53,14 @@ class AtlasState extends ChangeNotifier {
     AtlasRepository? repository,
     Future<SharedPreferences> Function()? preferencesLoader,
     AtlasSearchEngine searchEngine = const AtlasSearchEngine(),
+    MapImageStore? mapImages,
     int Function()? clock,
     TrophyEvaluator trophyEvaluator = const TrophyEvaluator(),
   })  : _repository = repository ?? AtlasRepository(),
         _preferencesLoader =
             preferencesLoader ?? SharedPreferences.getInstance,
         _searchEngine = searchEngine,
+        _mapImages = mapImages ?? MapImageStore(),
         _clock = clock ?? _systemClock,
         _trophyEvaluator = trophyEvaluator;
 
@@ -70,7 +72,7 @@ class AtlasState extends ChangeNotifier {
   final TrophyNotificationQueue _trophyQueue = TrophyNotificationQueue();
   final Stopwatch _routeStopwatch = Stopwatch();
   DailyHuntEngine? _dailyHunt;
-  final _mapImages = MapImageStore();
+  final MapImageStore _mapImages;
   WorldPackEngine? _worldPacks;
   WorldPackData? _builtinPack;
   WorldPackData? _activeWorldPack;
@@ -275,7 +277,9 @@ class AtlasState extends ChangeNotifier {
             .map((pin) => pin.category),
       );
 
-  List<String> get availableDistricts => _activeWorldPack?.districts ?? _sortedUnique(
+  List<String> get availableDistricts =>
+      _activeWorldPack?.districts ??
+      _sortedUnique(
         _pins
             .where((pin) => pin.chapterMin <= _activeChapter)
             .map((pin) => pin.district),
@@ -403,13 +407,11 @@ class AtlasState extends ChangeNotifier {
     _activeMapImage = null;
     _unlockedTrophies = const {};
     _completedRoutes = 0;
-    _routeStopwatch
-      ..stop()
-      ..reset();
     try {
       final preferences = await _preferencesLoader();
       final storage = SchemaMigrationService(preferences);
-      _onboardingCompleted = storage.read<bool>(AppConfig.onboardingCompletedKey) ?? false;
+      _onboardingCompleted =
+          storage.read<bool>(AppConfig.onboardingCompletedKey) ?? false;
       _storageWritable = false;
       if (!await storage.migrate()) {
         throw const FormatException(
@@ -876,7 +878,9 @@ class AtlasState extends ChangeNotifier {
     _routeStopwatch
       ..stop()
       ..reset();
-    _routePinIds = _validRoute(storage.readIds(AppConfig.packRouteKey(pack.packId)));
+    _routePinIds = _validRoute(
+      storage.readIds(AppConfig.packRouteKey(pack.packId)),
+    );
     _searchIndex = _searchEngine.buildIndex(AtlasCatalog(
       chapters: _chapters,
       pins: _pins,
@@ -948,7 +952,8 @@ class AtlasState extends ChangeNotifier {
   }
 
   void _checkImageTarget(String packId) {
-    if (!_storageWritable || !installedWorldPacks.any((pack) => pack.packId == packId)) {
+    if (!_storageWritable ||
+        !installedWorldPacks.any((pack) => pack.packId == packId)) {
       throw const FormatException('Das Weltpaket kann nicht geändert werden.');
     }
   }

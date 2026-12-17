@@ -4,8 +4,11 @@ import '../core/companion/companion_data.dart';
 import 'map_image_memory.dart' if (dart.library.io) 'map_image_io.dart';
 
 class MapImageStore {
+  MapImageStore() : _cache = createImageCache();
+  MapImageStore.memory() : _cache = MemoryImageCache();
+
   static const maxBytes = 3 * 1024 * 1024;
-  final _cache = MapImageCache();
+  final MemoryImageCache _cache;
 
   String _name(String packId) {
     if (!isPackId(packId)) {

@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../config/app_config.dart';
 import '../../providers/atlas_provider.dart';
-import '../../theme/atlas_theme.dart';
 import '../../screens/atlas_widgets.dart';
+import '../../theme/atlas_theme.dart';
 
 class AtlasOnboardingScreen extends StatefulWidget {
   const AtlasOnboardingScreen({super.key, this.review = false});
@@ -40,7 +40,9 @@ class _AtlasOnboardingScreenState extends State<AtlasOnboardingScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Der Start konnte nicht gespeichert werden. Bitte erneut versuchen.')),
+      const SnackBar(
+        content: Text('Der Start konnte nicht gespeichert werden. Bitte erneut versuchen.'),
+      ),
     );
   }
 
