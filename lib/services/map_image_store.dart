@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../core/companion/companion_data.dart';
+import 'map_image_cache.dart';
 import 'map_image_memory.dart' if (dart.library.io) 'map_image_io.dart';
 
 class MapImageStore {
@@ -8,7 +9,7 @@ class MapImageStore {
   MapImageStore.memory() : _cache = MemoryImageCache();
 
   static const maxBytes = 3 * 1024 * 1024;
-  final MemoryImageCache _cache;
+  final MapImageCache _cache;
 
   String _name(String packId) {
     if (!isPackId(packId)) {

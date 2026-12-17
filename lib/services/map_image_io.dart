@@ -3,13 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
-import 'map_image_memory.dart' show MemoryImageCache;
+import 'map_image_cache.dart';
 
-export 'map_image_memory.dart' show MemoryImageCache;
+MapImageCache createImageCache() => _FileImageCache();
 
-MemoryImageCache createImageCache() => _FileImageCache();
-
-class _FileImageCache implements MemoryImageCache {
+class _FileImageCache implements MapImageCache {
   File _file(String name) {
     // Mobile runners provide an app-private temporary directory.
     final home = Platform.environment['HOME'] ??
