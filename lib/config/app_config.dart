@@ -6,10 +6,16 @@ class AppConfig {
   static const appVersion = '1.0.0';
   static const storageSchemaVersion = 9;
   static const maxRouteStops = 5;
-  static const legalContactName = '[PLATZHALTER]';
-  static const legalContactEmail = '[PLATZHALTER]';
-  static const legalImprint = '[PLATZHALTER]';
-  static const legalPrivacyPolicy = '[PLATZHALTER]';
+  static const legalContactName = 'DuKennstMich030 (privates Fan-Projekt)';
+  static const legalContactEmail =
+      'über GitHub: github.com/DuKennstMich030/atlas-030/issues';
+  static const legalImprint =
+      'Nicht-kommerzielles Fan-Projekt ohne Verbindung zu Rockstar Games oder '
+      'Take-Two Interactive. Alle Marken gehören ihren jeweiligen Inhabern';
+  static const legalPrivacyPolicy =
+      'ATLAS 030 arbeitet vollständig offline. Fortschritt, Routen und '
+      'Weltpakete bleiben lokal auf diesem Gerät; es gibt kein Konto, keine '
+      'Telemetrie und keine Weitergabe an Dritte';
   static const telemetryEnabled = false;
   static const backupVersion = 1;
   static const mapWidthKm = 14.0;
@@ -28,12 +34,17 @@ class AppConfig {
   static const collectiblesCatalogAsset = 'assets/data/collectible_sets.json';
   static const guideCatalogAsset = 'assets/data/guide.json';
 
-  static const worldMapArtworkAsset = 'assets/images/world_map_hd.webp';
+  static const worldMapArtworkAsset = 'assets/images/world_map_hd.jpg';
+
+  /// World packs shipped with the app. They are trusted, read-only and skip
+  /// the import checksum; the first one is the default world on a new start.
+  static const bundledWorldPackAssets = ['assets/data/leonida_pack.json'];
+  static const defaultWorldPackId = 'leonida_vice_city_v1';
   static const launcherHeroArtworkAssets = <String, String>{
     'Küsten-Sonnenuntergang': 'assets/images/heroes/launcher_sunset.webp',
     'Neon-Hafen bei Nacht': 'assets/images/heroes/launcher_night.webp',
-    'Korallenbucht-Lagune': 'assets/images/heroes/launcher_lagoon.webp',
-    'Südkap-Sturm': 'assets/images/heroes/launcher_storm.webp',
+    'Keys-Lagune': 'assets/images/heroes/launcher_lagoon.webp',
+    'Kalaga-Sturm': 'assets/images/heroes/launcher_storm.webp',
   };
   static String launcherHeroArtworkAsset(String theme) =>
       launcherHeroArtworkAssets[theme] ??
@@ -63,6 +74,8 @@ class AppConfig {
   static const collectibleCountsPreferenceKey = 'atlas.collectible_counts';
   static const scannedWildlifeIdsPreferenceKey = 'atlas.scanned_wildlife_ids';
   static const spoilerShieldPreferenceKey = 'atlas.spoiler_shield';
+  static const mapSpoilerLevelPreferenceKey = 'atlas_map_spoiler_level';
+  static const bundledDefaultAppliedKey = 'atlas_bundled_default_applied';
   static const builtinPackId = 'builtin_atlas_030';
   static const activePackPreferenceKey = 'atlas_active_pack_id';
   static const installedPacksPreferenceKey = 'atlas_installed_packs_json';

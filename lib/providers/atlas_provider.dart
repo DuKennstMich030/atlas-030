@@ -22,11 +22,13 @@ import '../models/atlas_gear.dart';
 import '../models/atlas_pin.dart';
 import '../models/atlas_progress.dart';
 import '../models/atlas_safehouse.dart';
+import '../models/atlas_spoiler.dart';
 import '../models/atlas_vehicle.dart';
 import '../models/atlas_world_catalog.dart';
 import '../services/atlas_repository.dart';
 import '../services/atlas_search_engine.dart';
 import '../services/atlas_world_settings.dart';
+import '../services/data_sanitizer.dart';
 import '../services/map_image_store.dart';
 import '../services/schema_migration_service.dart';
 
@@ -37,6 +39,7 @@ export '../models/atlas_gear.dart';
 export '../models/atlas_pin.dart';
 export '../models/atlas_progress.dart';
 export '../models/atlas_safehouse.dart';
+export '../models/atlas_spoiler.dart';
 export '../models/atlas_vehicle.dart';
 export '../models/atlas_world_catalog.dart';
 
@@ -75,6 +78,7 @@ class AtlasState extends ChangeNotifier {
   final MapImageStore _mapImages;
   WorldPackEngine? _worldPacks;
   WorldPackData? _builtinPack;
+  List<WorldPackData> _bundledPacks = const [];
   WorldPackData? _activeWorldPack;
   Uint8List? _activeMapImage;
   bool _onboardingCompleted = false;
@@ -111,7 +115,9 @@ class AtlasState extends ChangeNotifier {
   String? _activeVehicleId;
   String? _activeSafehouseId;
   AtlasPin? _selectedPin;
-  String? _categoryFilter;
+  Set<String> _hiddenCategories = const {};
+  bool _missableOnly = false;
+  AtlasSpoilerLevel _mapSpoilerLevel = AtlasSpoilerLevel.hint;
   String? _districtFilter;
   String _query = '';
   static const _defaultChapter = 5;
@@ -156,7 +162,18 @@ class AtlasState extends ChangeNotifier {
       Map.unmodifiable(_collectibleCounts);
   List<String> get routePinIds => List.unmodifiable(_routePinIds);
   AtlasPin? get selectedPin => _selectedPin;
-  String? get categoryFilter => _categoryFilter;
+  /// The single visible category after a „Nur“ selection, otherwise null.
+  String? get categoryFilter {
+    if (_hiddenCategories.isEmpty) return null;
+    final visible = _allCategories.where((item) => !_hiddenCategories.contains(item));
+    return visible.length == 1 ? visible.single : null;
+  }
+
+  Set<String> get hiddenCategories => Set.unmodifiable(_hiddenCategories);
+  bool isCategoryVisible(String category) => !_hiddenCategories.contains(category);
+  bool get missableOnly => _missableOnly;
+  AtlasSpoilerLevel get mapSpoilerLevel => _mapSpoilerLevel;
+  Set<String> get _allCategories => {for (final pin in _pins) pin.category};
   String? get districtFilter => _districtFilter;
   String get query => _query;
   int get activeChapter => _activeChapter;
@@ -196,6 +213,11 @@ class AtlasState extends ChangeNotifier {
       _activeWorldPack?.packId ?? AppConfig.builtinPackId;
   String get activePackId => activeWorldPackId;
   Uint8List? get activeCustomMapImageBytes => _activeMapImage;
+  /// Packs shipped with the app; only imported overrides can be deleted.
+  bool isBundledWorldPack(String packId) =>
+      _bundledPacks.any((pack) => pack.packId == packId);
+  bool canDeleteWorldPack(String packId) =>
+      _worldPacks?.isInstalled(packId) ?? false;
   List<WorldPackData> get installedWorldPacks => [
         if (_builtinPack case final pack?) pack,
         ...?_worldPacks?.installedPacks,
@@ -263,8 +285,9 @@ class AtlasState extends ChangeNotifier {
       pins: _pins,
       query: _query,
       activeChapter: _activeChapter,
-      category: _categoryFilter,
       district: _districtFilter,
+      excludedCategories: _hiddenCategories,
+      missableOnly: _missableOnly,
     );
 
   List<AtlasPin> get searchResults => _currentSearch.visiblePins;
@@ -389,6 +412,7 @@ class AtlasState extends ChangeNotifier {
       _collectibleSets = catalog.collectibleSets;
       _wildlife = catalog.wildlife;
       _guide = catalog.guide;
+      _bundledPacks = await _repository.loadBundledWorldPacks();
       await _loadPreferences();
       _queueCompanionSave();
     } catch (error) {
@@ -413,13 +437,27 @@ class AtlasState extends ChangeNotifier {
       _onboardingCompleted =
           storage.read<bool>(AppConfig.onboardingCompletedKey) ?? false;
       _storageWritable = false;
+      final sanitizer = DataSanitizer(preferences);
+      await sanitizer.applyBundledDefault(
+        isBundledWorldPack(AppConfig.defaultWorldPackId)
+            ? AppConfig.defaultWorldPackId
+            : null,
+      );
       if (!await storage.migrate()) {
         throw const FormatException(
           'Der Spielstand konnte nicht aktualisiert werden.',
         );
       }
       _storageWritable = true;
-      _worldPacks = WorldPackEngine(preferences);
+      await sanitizer.sanitize(
+        knownPinIds: {
+          AppConfig.builtinPackId: {for (final pin in _builtinPack!.pins) pin.id},
+          for (final pack in _bundledPacks)
+            pack.packId: {for (final pin in pack.pins) pin.id},
+        },
+        protectedPackIds: const {AppConfig.defaultWorldPackId},
+      );
+      _worldPacks = WorldPackEngine(preferences, bundledPacks: _bundledPacks);
       final validContractIds = _contracts.map((contract) => contract.id).toSet();
       final validTrophyIds = _trophies.map((trophy) => trophy.id).toSet();
       final validWildlifeIds = _wildlife.map((item) => item.id).toSet();
@@ -484,6 +522,9 @@ class AtlasState extends ChangeNotifier {
       }
       _spoilerShieldEnabled =
           storage.read<bool>(AppConfig.spoilerShieldPreferenceKey) ?? true;
+      _mapSpoilerLevel = AtlasSpoilerLevel.fromIndex(
+        preferences.get(AppConfig.mapSpoilerLevelPreferenceKey),
+      );
       _movingScenes = storage.read<bool>(AppConfig.movingScenesPreferenceKey) ?? true;
       _worldTheme = _validChoice(
         storage.read<String>(AppConfig.worldThemePreferenceKey),
@@ -582,11 +623,19 @@ class AtlasState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setMapSpoilerLevel(AtlasSpoilerLevel level) {
+    if (_mapSpoilerLevel == level) return;
+    _mapSpoilerLevel = level;
+    _persist();
+    notifyListeners();
+  }
+
   void focusPin(String id) {
     final pin = _findById(_pins, id);
     if (pin == null) return;
     _query = '';
-    _categoryFilter = null;
+    _hiddenCategories = const {};
+    _missableOnly = false;
     _districtFilter = null;
     if (pin.chapterMin > _activeChapter) _activeChapter = pin.chapterMin;
     _selectedPin = pin;
@@ -657,10 +706,34 @@ class AtlasState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// `null` shows every category; a value shows only that one („Nur“).
   void setCategoryFilter(String? value) {
     final next = _cleanFilter(value);
-    if (_categoryFilter == next) return;
-    _categoryFilter = next;
+    final hidden = next == null
+        ? const <String>{}
+        : Set<String>.unmodifiable(_allCategories.difference({next}));
+    if (setEquals(_hiddenCategories, hidden)) return;
+    _hiddenCategories = hidden;
+    notifyListeners();
+  }
+
+  void toggleCategoryVisible(String category) {
+    final hidden = {..._hiddenCategories};
+    if (!hidden.remove(category)) hidden.add(category);
+    _hiddenCategories = Set.unmodifiable(hidden);
+    notifyListeners();
+  }
+
+  void setMissableOnly(bool value) {
+    if (_missableOnly == value) return;
+    _missableOnly = value;
+    notifyListeners();
+  }
+
+  void resetMapFilters() {
+    _hiddenCategories = const {};
+    _missableOnly = false;
+    _districtFilter = null;
     notifyListeners();
   }
 
@@ -792,14 +865,19 @@ class AtlasState extends ChangeNotifier {
   /// route tasks.
   String? focusDailyHuntTask(DailyHuntTask task) {
     _query = '';
-    _categoryFilter = null;
+    _hiddenCategories = const {};
+    _missableOnly = false;
     _districtFilter = null;
     String? targetPinId;
     switch (task.type) {
       case DailyHuntType.exploreDistrict:
         _districtFilter = _cleanFilter(task.targetDistrictId);
       case DailyHuntType.categoryStreak:
-        _categoryFilter = _cleanFilter(task.targetCategory);
+        final category = _cleanFilter(task.targetCategory);
+        if (category != null) {
+          _hiddenCategories =
+              Set.unmodifiable(_allCategories.difference({category}));
+        }
       case DailyHuntType.completeRoute:
       case DailyHuntType.speedrunTarget:
         targetPinId = nextRoutePin?.id;
@@ -872,7 +950,8 @@ class AtlasState extends ChangeNotifier {
     final validIds = _pins.map((pin) => pin.id).toSet();
     _completedPinIds = engine.completedPinIds.where(validIds.contains).toSet();
     _selectedPin = null;
-    _categoryFilter = null;
+    _hiddenCategories = const {};
+    _missableOnly = false;
     _districtFilter = null;
     _query = '';
     _routeStopwatch
@@ -1229,9 +1308,10 @@ class AtlasState extends ChangeNotifier {
   }
 
   void _refreshSelection() {
-    if (_categoryFilter != null &&
-        !availableCategories.contains(_categoryFilter)) {
-      _categoryFilter = null;
+    // A filter that leaves no unlocked category visible is reset.
+    if (_hiddenCategories.isNotEmpty &&
+        availableCategories.every(_hiddenCategories.contains)) {
+      _hiddenCategories = const {};
     }
     if (_districtFilter != null &&
         !availableDistricts.contains(_districtFilter)) {
@@ -1418,6 +1498,7 @@ class AtlasState extends ChangeNotifier {
     final collectibleCounts = jsonEncode(_collectibleCounts);
     final scannedWildlife = _scannedWildlifeIds.toList()..sort();
     final spoilerShieldEnabled = _spoilerShieldEnabled;
+    final mapSpoilerLevel = _mapSpoilerLevel.index;
     final packId = activeWorldPackId;
     final unlockedTrophies = _encodeUnlockedTrophies();
     final completedRoutes = _completedRoutes;
@@ -1479,6 +1560,10 @@ class AtlasState extends ChangeNotifier {
           await preferences.setBool(
             AppConfig.spoilerShieldPreferenceKey,
             spoilerShieldEnabled,
+          );
+          await preferences.setInt(
+            AppConfig.mapSpoilerLevelPreferenceKey,
+            mapSpoilerLevel,
           );
           await preferences.setBool(AppConfig.movingScenesPreferenceKey, movingScenes);
           await preferences.setString(

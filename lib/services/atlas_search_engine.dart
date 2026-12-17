@@ -307,16 +307,21 @@ class AtlasSearchEngine {
     required int activeChapter,
     String? category,
     String? district,
+    Set<String> excludedCategories = const {},
+    bool missableOnly = false,
   }) {
     final tokens = _tokens(query);
     final categoryFilter = _normalize(category ?? '');
+    final excluded = excludedCategories.map(_normalize).toSet();
     final districtFilter = _normalize(district ?? '');
     final visible = <AtlasPin>[];
     var hiddenCount = 0;
 
     for (final pin in pins) {
-      if (categoryFilter.isNotEmpty &&
-          _normalize(pin.category) != categoryFilter) {
+      if ((categoryFilter.isNotEmpty &&
+              _normalize(pin.category) != categoryFilter) ||
+          excluded.contains(_normalize(pin.category)) ||
+          (missableOnly && !pin.missable)) {
         continue;
       }
       if (districtFilter.isNotEmpty &&

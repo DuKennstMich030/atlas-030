@@ -22,7 +22,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/
+    # Default world pack and its 1:1 HD base map.
+    - assets/data/leonida_pack.json
     - assets/images/
+    - assets/images/world_map_hd.jpg
     - assets/images/heroes/
     - assets/images/districts/
     - assets/images/arsenal/

@@ -1,8 +1,8 @@
 const atlasWorldThemes = <String>[
   'Küsten-Sonnenuntergang',
   'Neon-Hafen bei Nacht',
-  'Korallenbucht-Lagune',
-  'Südkap-Sturm',
+  'Keys-Lagune',
+  'Kalaga-Sturm',
 ];
 
 const atlasWeatherEffects = <String>[

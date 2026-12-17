@@ -166,14 +166,14 @@ const _palettes = <String, _ScenePalette>{
     Color(0xFF00F0FF),
     Color(0xFF071A32),
   ),
-  'Korallenbucht-Lagune': _ScenePalette(
+  'Keys-Lagune': _ScenePalette(
     Color(0xFF061E26),
     Color(0xFF1DE9B6),
     Color(0xFFFF6E40),
     Color(0xFF1DE9B6),
     Color(0xFF082D38),
   ),
-  'Südkap-Sturm': _ScenePalette(
+  'Kalaga-Sturm': _ScenePalette(
     Color(0xFF0D131A),
     Color(0xFFFFC400),
     Color(0xFF40C4FF),

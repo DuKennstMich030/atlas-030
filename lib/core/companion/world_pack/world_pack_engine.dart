@@ -9,16 +9,31 @@ import 'world_pack_models.dart';
 import 'world_pack_validator.dart';
 
 class WorldPackEngine {
-  WorldPackEngine(SharedPreferences preferences)
-      : _storage = SchemaMigrationService(preferences);
+  WorldPackEngine(
+    SharedPreferences preferences, {
+    Iterable<WorldPackData> bundledPacks = const [],
+  })  : _storage = SchemaMigrationService(preferences),
+        _bundled = Map.unmodifiable({
+          for (final pack in bundledPacks) pack.packId: pack,
+        });
 
   static const _validator = WorldPackValidator();
   final SchemaMigrationService _storage;
+  final Map<String, WorldPackData> _bundled;
   SharedPreferences get _preferences => _storage.preferences;
   String? _cachedSource;
   Map<String, WorldPackData> _cachedPacks = const {};
 
-  Map<String, WorldPackData> get _packs {
+  /// Read-only packs shipped as app assets.
+  bool isBundled(String packId) => _bundled.containsKey(packId);
+
+  /// Imported packs, including imported overrides of bundled ones.
+  bool isInstalled(String packId) => _installed.containsKey(packId);
+
+  /// Bundled packs first; an imported pack with the same ID overrides it.
+  Map<String, WorldPackData> get _packs => {..._bundled, ..._installed};
+
+  Map<String, WorldPackData> get _installed {
     const key = AppConfig.installedPacksPreferenceKey;
     final source = _storage.read<String>(key);
     if (_cachedSource == source) return _cachedPacks;
@@ -54,11 +69,16 @@ class WorldPackEngine {
 
   String get activePackId => activeCustomPack?.packId ?? AppConfig.builtinPackId;
 
+  /// The world that replaces a deleted active pack.
+  String get fallbackPackId => isBundled(AppConfig.defaultWorldPackId)
+      ? AppConfig.defaultWorldPackId
+      : AppConfig.builtinPackId;
+
   Future<WorldPackValidationResult> installPack(Object? source) async {
     final result = _validator.validate(source);
     final pack = result.pack;
     if (pack == null) return result;
-    final packs = {..._packs, pack.packId: pack};
+    final packs = {..._installed, pack.packId: pack};
     if (!_storage.canWrite || !await _writePacks(packs)) {
       return WorldPackValidationResult(
         errors: ['Das Weltpaket konnte nicht gespeichert werden.'],
@@ -105,9 +125,12 @@ class WorldPackEngine {
 
   Future<bool> deletePack(String packId) async {
     if (!_storage.canWrite || packId == AppConfig.builtinPackId) return false;
-    final packs = {..._packs};
+    final packs = {..._installed};
     if (packs.remove(packId) == null) return false;
-    if (activePackId == packId && !await switchPack(AppConfig.builtinPackId)) {
+    // Removing an imported override falls back to the bundled original and
+    // keeps its progress.
+    if (isBundled(packId)) return _writePacks(packs);
+    if (activePackId == packId && !await switchPack(fallbackPackId)) {
       return false;
     }
     if (!await _writePacks(packs)) return false;

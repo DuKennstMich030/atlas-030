@@ -65,6 +65,9 @@ class WorldPackData {
               'missable': pin.missable,
               'tip': pin.tip,
               'reward': pin.reward,
+              // Optional fields stay absent so older checksums still match.
+              if (pin.spoilerHint.isNotEmpty) 'spoilerHint': pin.spoilerHint,
+              if (pin.safeCode.isNotEmpty) 'safeCode': pin.safeCode,
             },
         ],
         'safeCodes': [

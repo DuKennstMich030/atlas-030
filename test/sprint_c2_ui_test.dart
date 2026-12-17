@@ -602,6 +602,8 @@ Future<AtlasState> _loadState({
   SharedPreferences.setMockInitialValues({
     'atlas_onboarding_completed': true,
     AppConfig.movingScenesPreferenceKey: false,
+    // These suites exercise the legacy Standard-Atlas world.
+    AppConfig.activePackPreferenceKey: AppConfig.builtinPackId,
     ...preferences,
   });
   final state = _newState();

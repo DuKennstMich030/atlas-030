@@ -173,23 +173,25 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    streaming && !builtin ? 'Weltpaket $index' : manifest.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                if (active)
-                  const Chip(
-                    avatar: Icon(Icons.check, size: 18),
-                    label: Text('Aktiv'),
-                  ),
-              ],
+            Text(
+              streaming && !builtin ? 'Weltpaket $index' : manifest.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
+            if (active || state.isBundledWorldPack(id))
+              Wrap(
+                spacing: 6,
+                children: [
+                  if (active)
+                    const Chip(
+                      avatar: Icon(Icons.check, size: 18),
+                      label: Text('Aktiv'),
+                    ),
+                  if (state.isBundledWorldPack(id))
+                    const Chip(label: Text('Mitgeliefert')),
+                ],
+              ),
             if (!streaming) ...[
               Text(manifest.author, maxLines: 1, overflow: TextOverflow.ellipsis),
               Text('Version ${manifest.version}'),
@@ -212,7 +214,7 @@ class _WorldPackManagerScreenState extends State<WorldPackManagerScreen> {
                     onPressed: _busy ? null : () => _run(() => _export(state, id)),
                     child: const Text('Exportieren'),
                   ),
-                  if (!builtin)
+                  if (state.canDeleteWorldPack(id))
                     TextButton(
                       onPressed: _busy ? null : () => _run(() => _delete(state, pack)),
                       child: const Text('Löschen'),

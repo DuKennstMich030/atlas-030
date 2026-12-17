@@ -5,10 +5,27 @@ import 'package:atlas_030/models/atlas_safehouse.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/app_config.dart';
-import 'atlas_cartography.dart';
+import '../../models/atlas_spoiler.dart';
 
 enum AtlasMapPointKind { pin, safehouse }
-enum AtlasMapLabelKind { place, district, water }
+
+/// The six real regions of the bundled HD map, anchored on the artwork.
+const atlasRegionAnchors = <String, Offset>{
+  'VICE CITY': Offset(.765, .40),
+  'AMBROSIA': Offset(.535, .30),
+  'PORT GELLHORN': Offset(.215, .37),
+  'MOUNT KALAGA': Offset(.30, .145),
+  'GRASSRIVERS': Offset(.42, .665),
+  'LEONIDA KEYS': Offset(.35, .865),
+};
+
+/// Region names are an overview aid: fully visible up to 1.6×, faded out
+/// by 2.0×.
+double atlasRegionLabelOpacity(double scale) => scale <= 1.6
+    ? 1
+    : scale >= 2.0
+        ? 0
+        : (2.0 - scale) / .4;
 
 class AtlasMapPoint {
   const AtlasMapPoint({
@@ -21,6 +38,8 @@ class AtlasMapPoint {
     required this.kind,
     this.isPrimary = false,
     this.isRadar = false,
+    this.isCompleted = false,
+    this.isShielded = false,
   });
 
   final String id;
@@ -32,29 +51,25 @@ class AtlasMapPoint {
   final AtlasMapPointKind kind;
   final bool isPrimary;
   final bool isRadar;
+  final bool isCompleted;
+
+  /// Drawn as a search circle; [x]/[y] are then the circle center.
+  final bool isShielded;
 }
 
+/// A region name drawn at a constant screen size; [rect] is in screen
+/// space relative to the scaled map origin.
 class AtlasMapLabel {
   const AtlasMapLabel({
-    required this.pointId,
     required this.text,
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-    required this.secondary,
-    required this.kind,
+    required this.anchor,
+    required this.rect,
     required this.textPainter,
   });
 
-  final String pointId;
   final String text;
-  final double left;
-  final double top;
-  final double width;
-  final double height;
-  final bool secondary;
-  final AtlasMapLabelKind kind;
+  final Offset anchor;
+  final Rect rect;
   final TextPainter textPainter;
 }
 
@@ -101,20 +116,6 @@ class AtlasMapCluster {
   int get count => points.length;
 }
 
-class AtlasMapGridLabel {
-  const AtlasMapGridLabel({
-    required this.text,
-    required this.x,
-    required this.y,
-    required this.textPainter,
-  });
-
-  final String text;
-  final double x;
-  final double y;
-  final TextPainter textPainter;
-}
-
 class AtlasMapHit {
   const AtlasMapHit({
     required this.index,
@@ -129,40 +130,11 @@ int atlasMapZoomBucket(double scale) => scale < 1.35 ? 0 : scale < 1.80 ? 1 : 2;
 
 const atlasLabelEdgeInset = 12.0;
 
-/// Screen-space HUD areas (ORTE badge, KOORD. pill, zoom controls) that
-/// zoomed pin labels must never cover.
-List<Rect> atlasMapHudExclusions(Size viewport) => [
-      const Rect.fromLTWH(0, 0, 116, 46),
-      Rect.fromLTWH(math.max(0.0, viewport.width - 184), 0, 184, 46),
-      Rect.fromLTWH(0, math.max(0.0, viewport.height - 70), 126, 70),
-    ];
-
 double clampAtlasLabelLeft(double left, double width, double viewportWidth) =>
     left.clamp(
       atlasLabelEdgeInset,
       math.max(atlasLabelEdgeInset, viewportWidth - width - atlasLabelEdgeInset),
     ).toDouble();
-
-const _clusterAvoidDistricts = ['ALTSTADT-KAI', 'KORALLENBUCHT'];
-const _clusterAvoidRadius = .075;
-
-/// Pushes an overview cluster anchor slightly away from the busy
-/// ALTSTADT-KAI and KORALLENBUCHT banners so they stay readable.
-Offset nudgeAtlasClusterAnchor(Offset anchor) {
-  var result = anchor;
-  for (final name in _clusterAvoidDistricts) {
-    final banner = atlasDistrictAnchors[name]!;
-    final delta = result - banner;
-    final distance = delta.distance;
-    if (distance >= _clusterAvoidRadius) continue;
-    final direction = distance < 1e-6 ? const Offset(0, 1) : delta / distance;
-    result = banner + direction * _clusterAvoidRadius;
-  }
-  return Offset(
-    result.dx.clamp(0.0, 1.0).toDouble(),
-    result.dy.clamp(0.0, 1.0).toDouble(),
-  );
-}
 
 AtlasWorldCoordinate projectAtlasWorldCoordinate(Offset normalized) =>
     AtlasWorldCoordinate(
@@ -183,19 +155,19 @@ List<AtlasMapCluster> clusterAtlasMapPoints(
   final cell = zoomBucket == 0 ? .24 : .095;
   final bins = <(int, int), List<AtlasMapPoint>>{};
   for (final point in points) {
-    if (point.kind != AtlasMapPointKind.pin || point.id == selectedPinId) continue;
+    if (point.kind != AtlasMapPointKind.pin ||
+        point.id == selectedPinId ||
+        point.isShielded) {
+      continue;
+    }
     final key = ((point.x / cell).floor(), (point.y / cell).floor());
     (bins[key] ??= []).add(point);
   }
   final clusters = <AtlasMapCluster>[];
   for (final group in bins.values) {
     if (group.length < 2) continue;
-    final anchor = nudgeAtlasClusterAnchor(Offset(
-      group.map((point) => point.x).reduce((a, b) => a + b) / group.length,
-      group.map((point) => point.y).reduce((a, b) => a + b) / group.length,
-    ));
-    final x = anchor.dx;
-    final y = anchor.dy;
+    final x = group.map((point) => point.x).reduce((a, b) => a + b) / group.length;
+    final y = group.map((point) => point.y).reduce((a, b) => a + b) / group.length;
     final categories = <String, int>{};
     for (final point in group) {
       categories.update(point.category, (count) => count + 1, ifAbsent: () => 1);
@@ -231,18 +203,24 @@ AtlasMapPoint projectAtlasPin(
   AtlasPin pin, {
   required bool isPrimary,
   bool isRadar = false,
-}) =>
-    AtlasMapPoint(
-      id: pin.id,
-      label: pin.title,
-      category: pin.category,
-      district: pin.district,
-      x: pin.x.clamp(0.0, 1.0).toDouble(),
-      y: pin.y.clamp(0.0, 1.0).toDouble(),
-      kind: AtlasMapPointKind.pin,
-      isPrimary: isPrimary,
-      isRadar: isRadar,
-    );
+  bool isCompleted = false,
+  bool isShielded = false,
+}) {
+  final position = isShielded ? pin.searchCircleCenter : Offset(pin.x, pin.y);
+  return AtlasMapPoint(
+    id: pin.id,
+    label: pin.title,
+    category: pin.category,
+    district: pin.district,
+    x: position.dx.clamp(0.0, 1.0).toDouble(),
+    y: position.dy.clamp(0.0, 1.0).toDouble(),
+    kind: AtlasMapPointKind.pin,
+    isPrimary: isPrimary,
+    isRadar: isRadar,
+    isCompleted: isCompleted,
+    isShielded: isShielded,
+  );
+}
 
 AtlasMapPoint projectAtlasSafehouse(AtlasSafehouse safehouse) =>
     AtlasMapPoint(
@@ -321,18 +299,50 @@ AtlasMapCluster? nearestAtlasMapCluster(
   return nearest;
 }
 
+/// Uniform 2D grid of accepted label rectangles: a candidate is only
+/// compared with rectangles registered in the cells it touches.
+class AtlasLabelCollisionGrid {
+  AtlasLabelCollisionGrid({this.cellSize = 64});
+
+  final double cellSize;
+  final _cells = <(int, int), List<Rect>>{};
+
+  Iterable<(int, int)> _cellsOf(Rect rect) sync* {
+    final left = (rect.left / cellSize).floor();
+    final right = (rect.right / cellSize).floor();
+    final top = (rect.top / cellSize).floor();
+    final bottom = (rect.bottom / cellSize).floor();
+    for (var column = left; column <= right; column++) {
+      for (var row = top; row <= bottom; row++) {
+        yield (column, row);
+      }
+    }
+  }
+
+  bool overlaps(Rect rect) => _cellsOf(rect).any(
+        (cell) => _cells[cell]?.any((other) => other.overlaps(rect)) ?? false,
+      );
+
+  /// Registers [rect] unless it overlaps an accepted rectangle.
+  bool tryInsert(Rect rect) {
+    if (overlaps(rect)) return false;
+    for (final cell in _cellsOf(rect)) {
+      (_cells[cell] ??= []).add(rect);
+    }
+    return true;
+  }
+}
+
 List<int> suppressAtlasLabelCollisions(
   List<Rect> rectangles, {
   required List<int> priorityOrder,
 }) {
-  final accepted = <int>[];
-  for (final index in priorityOrder) {
-    if (index < 0 ||
-        index >= rectangles.length ||
-        accepted.any((other) => rectangles[other].overlaps(rectangles[index]))) {
-      continue;
-    }
-    accepted.add(index);
-  }
-  return List<int>.unmodifiable(accepted);
+  final grid = AtlasLabelCollisionGrid();
+  return List<int>.unmodifiable([
+    for (final index in priorityOrder)
+      if (index >= 0 &&
+          index < rectangles.length &&
+          grid.tryInsert(rectangles[index]))
+        index,
+  ]);
 }
