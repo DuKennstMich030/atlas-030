@@ -600,6 +600,7 @@ Future<AtlasState> _loadState({
   Map<String, Object> preferences = const {},
 }) async {
   SharedPreferences.setMockInitialValues({
+    'atlas_onboarding_completed': true,
     AppConfig.movingScenesPreferenceKey: false,
     ...preferences,
   });

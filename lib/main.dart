@@ -14,6 +14,7 @@ import 'screens/profile_screen.dart';
 import 'screens/session_timer_screen.dart';
 import 'theme/atlas_theme.dart';
 import 'widgets/creator/streamer_crop_overlay.dart';
+import 'widgets/onboarding/atlas_onboarding_screen.dart';
 import 'widgets/trophies/trophy_banner_overlay.dart';
 
 Future<void> main() async {
@@ -64,7 +65,11 @@ class AtlasApp extends StatelessWidget {
             const StreamerCropOverlay(),
           ],
         ),
-        home: const AtlasShell(),
+        home: Selector<AtlasState, bool>(
+          selector: (_, state) => state.onboardingCompleted,
+          builder: (_, completed, child) =>
+              completed ? const AtlasShell() : const AtlasOnboardingScreen(),
+        ),
       ),
     );
   }

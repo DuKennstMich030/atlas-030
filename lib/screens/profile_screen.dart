@@ -7,6 +7,7 @@ import '../providers/streamer_mode_provider.dart';
 import '../services/atlas_world_settings.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/world_scene_backdrop.dart';
+import 'world_pack_manager_screen.dart';
 
 const _sectionStyle = TextStyle(
   color: AtlasColors.accent,
@@ -69,6 +70,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.layers_outlined, color: AtlasColors.accent),
+            title: const Text('Weltpakete'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => WorldPackManagerScreen.open(context),
+          ),
+          const SizedBox(height: 12),
           if (streaming)
             const InputDecorator(
               key: ValueKey('profile-name-masked'),
@@ -227,7 +236,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             )
           else ...[
             const Text(
-              'Sichere Fortschritt und Einstellungen als JSON oder stelle eine vorhandene Sicherung wieder her.',
+              'Sichere deinen Fortschritt und deine Einstellungen als JSON oder stelle eine Sicherung wieder her.',
               style: TextStyle(color: AtlasColors.muted),
             ),
             const SizedBox(height: 8),
@@ -266,6 +275,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final controller = TextEditingController();
     try {
       final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
+      if (!context.mounted) return;
       controller.text = clipboard?.text ?? '';
       final source = await showDialog<String>(
         context: context,
@@ -298,8 +308,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (source == null || source.trim().isEmpty) return;
       await state.importBackup(source);
       if (context.mounted) _showMessage(context, 'Sicherung wiederhergestellt.');
-    } on FormatException catch (error) {
-      if (context.mounted) _showMessage(context, 'Ungültige Sicherung: ${error.message}');
+    } on FormatException {
+      if (context.mounted) _showMessage(context, 'Die Sicherung ist ungültig oder passt nicht zum aktiven Weltpaket.');
     } catch (_) {
       if (context.mounted) _showMessage(context, 'Sicherung konnte nicht importiert werden.');
     } finally {

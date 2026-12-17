@@ -273,14 +273,7 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                             ),
                           ),
                         ),
-                        const RepaintBoundary(
-                          child: AtlasArtworkView(
-                            assetPath: AppConfig.worldMapArtworkAsset,
-                            fit: BoxFit.fill,
-                            cacheWidth: 2048,
-                            fallbackBuilder: atlasNoArtwork,
-                          ),
-                        ),
+                        const RepaintBoundary(child: _MapArtwork()),
                         RepaintBoundary(
                           child: CustomPaint(
                             painter: AtlasTerrainPainter(
@@ -705,6 +698,31 @@ class _MapSearchFieldState extends State<_MapSearchField> {
           ),
         ),
       );
+}
+
+class _MapArtwork extends StatelessWidget {
+  const _MapArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    const standard = AtlasArtworkView(
+      assetPath: AppConfig.worldMapArtworkAsset,
+      fit: BoxFit.fill,
+      cacheWidth: 2048,
+      fallbackBuilder: atlasNoArtwork,
+    );
+    final bytes = context.watch<AtlasState>().activeCustomMapImageBytes;
+    if (bytes == null) return standard;
+    return Image.memory(
+      bytes,
+      fit: BoxFit.fill,
+      gaplessPlayback: true,
+      cacheWidth: 2048,
+      cacheHeight: 2048,
+      excludeFromSemantics: true,
+      errorBuilder: (context, error, stackTrace) => standard,
+    );
+  }
 }
 
 class _MapFilterSheet extends StatelessWidget {

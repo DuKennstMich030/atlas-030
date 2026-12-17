@@ -83,8 +83,17 @@ class WorldPackData {
   // Keep the endpoints identical in native and web JSON.
   static num _coordinate(double value) => value == 0 ? 0 : value == 1 ? 1 : value;
 
-  String get checksum =>
-      fnv1a32(jsonEncode(toJson())).toRadixString(16).padLeft(8, '0');
+  static String _checksum(Map<String, Object> data) =>
+      fnv1a32(jsonEncode(data)).toRadixString(16).padLeft(8, '0');
+
+  String get checksum => _checksum(toJson());
+
+  String exportJson({String? copyId}) {
+    final data = toJson();
+    if (copyId != null) data['packId'] = copyId;
+    data['checksum'] = _checksum(data);
+    return const JsonEncoder.withIndent('  ').convert(data);
+  }
 }
 
 class WorldPackValidationResult {

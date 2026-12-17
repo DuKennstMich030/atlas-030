@@ -82,13 +82,14 @@ void main() {
       await tester.drag(find.byType(PageView), const Offset(-350, 0));
       await _settleRoute(tester);
       expect(find.text('SEITE 2 / 2'), findsOneWidget);
-      expect(find.byType(LauncherAppIcon), findsNWidgets(5));
+      expect(find.byType(LauncherAppIcon), findsNWidgets(6));
       for (final label in [
         'Profil',
         'Story-Shield',
         'Bezirke',
         'Über App',
         'Share-Card',
+        'Weltpakete',
       ]) {
         expect(find.text(label), findsOneWidget);
       }
@@ -524,6 +525,7 @@ void main() {
 
 Future<AtlasState> _loadState() async {
   SharedPreferences.setMockInitialValues({
+    'atlas_onboarding_completed': true,
     AppConfig.movingScenesPreferenceKey: false,
   });
   final state = AtlasState(

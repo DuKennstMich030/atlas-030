@@ -106,7 +106,7 @@ class WorldPackValidator {
     final dropped = rawPins.length - pins.length;
     final warnings = [
       if (dropped > 0)
-        'Übersprungene Orte mit ungültigen Angaben oder Koordinaten: $dropped.',
+        'Einige Orte haben ungültige Angaben oder Koordinaten.',
     ];
     if (pins.isEmpty) {
       return WorldPackValidationResult(
