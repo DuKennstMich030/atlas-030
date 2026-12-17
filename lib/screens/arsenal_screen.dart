@@ -7,6 +7,7 @@ import '../providers/atlas_provider.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/character_portrait_painter.dart';
 import '../widgets/common/atlas_artwork_view.dart';
+import '../widgets/creator/share_card_sheet.dart';
 import '../widgets/vehicle_silhouette_painter.dart';
 import 'atlas_widgets.dart';
 
@@ -146,10 +147,22 @@ class ArsenalScreen extends StatelessWidget {
             details: locked ? '' : code.hint,
             vaultCode: locked ? null : code.code,
             lockedChapter: locked ? code.chapterMin : null,
-            action: locked ? null : TextButton.icon(
-              onPressed: () => _copyCode(context, code.code),
-              icon: const Icon(Icons.copy),
-              label: const Text('Code kopieren'),
+            action: locked ? null : Wrap(
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _copyCode(context, code.code),
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Code kopieren'),
+                ),
+                TextButton.icon(
+                  key: ValueKey('vault-share-card-${code.id}'),
+                  onPressed: () =>
+                      ShareCardGeneratorSheet.show(context, code: code),
+                  icon: const Icon(Icons.ios_share, size: 18),
+                  label: const Text(ShareCardGeneratorSheet.spotEntryLabelDe),
+                ),
+              ],
             )));
         }
         break;

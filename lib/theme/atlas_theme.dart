@@ -10,6 +10,14 @@ abstract final class AtlasColors {
   static const muted = Color(0xFF9AA9A9);
 }
 
+/// Signature accent of a launcher world theme.
+Color atlasWorldThemeAccent(String theme) => switch (theme) {
+      'Neon-Hafen bei Nacht' => const Color(0xFF00F0FF),
+      'Korallenbucht-Lagune' => const Color(0xFF1DE9B6),
+      'Südkap-Sturm' => const Color(0xFF40C4FF),
+      _ => const Color(0xFFFF9E2C),
+    };
+
 abstract final class AtlasTheme {
   static ThemeData get dark {
     final scheme = ColorScheme.fromSeed(

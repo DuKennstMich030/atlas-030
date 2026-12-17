@@ -1,0 +1,53 @@
+name: Build iOS share bridge
+
+# Compile check for native/ios/AtlasPlatformBridge.swift. The ios/ runner is
+# generated with `flutter create`, then patched by tool/apply_platform_bridge.py.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native/ios/**"
+      - "tool/apply_platform_bridge.py"
+      - ".github/workflows/build_ios.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "native/ios/**"
+      - "tool/apply_platform_bridge.py"
+      - ".github/workflows/build_ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bootstrap iOS project
+        run: |
+          set -euo pipefail
+          if [ ! -d ios ]; then
+            flutter create --org com.dukennstmich030 --project-name atlas_030 --platforms=ios .
+            rm -f test/widget_test.dart
+          fi
+          python3 tool/apply_platform_bridge.py ios
+
+      - name: Compile unsigned simulator build
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build ios --simulator --debug

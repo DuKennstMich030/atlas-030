@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'providers/atlas_provider.dart';
+import 'providers/streamer_mode_provider.dart';
 import 'screens/arsenal_screen.dart';
 import 'screens/atlas_map_screen.dart';
 import 'screens/home_launcher_screen.dart';
@@ -10,34 +13,55 @@ import 'screens/progress_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/session_timer_screen.dart';
 import 'theme/atlas_theme.dart';
+import 'widgets/creator/streamer_crop_overlay.dart';
 import 'widgets/trophies/trophy_banner_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AtlasState();
   await state.load();
-  runApp(AtlasApp(state: state));
+  // Loaded after the atlas state so storage migrations have finished.
+  final streamerMode = StreamerModeProvider();
+  await streamerMode.load();
+  runApp(AtlasApp(state: state, streamerMode: streamerMode));
 }
 
 class AtlasApp extends StatelessWidget {
-  const AtlasApp({super.key, required this.state});
+  const AtlasApp({super.key, required this.state, this.streamerMode});
 
   final AtlasState state;
 
+  /// Streamer-Clean-HUD settings; when omitted, a fresh provider loads the
+  /// stored switches in the background.
+  final StreamerModeProvider? streamerMode;
+
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<AtlasState>(
-      create: (_) => state,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AtlasState>(create: (_) => state),
+        ChangeNotifierProvider<StreamerModeProvider>(
+          create: (_) {
+            final provided = streamerMode;
+            if (provided != null) return provided;
+            final created = StreamerModeProvider();
+            unawaited(created.load());
+            return created;
+          },
+        ),
+      ],
       child: MaterialApp(
         title: 'ATLAS 030',
         debugShowCheckedModeBanner: false,
         theme: AtlasTheme.dark,
-        // Trophy banners float above every route without blocking taps below.
+        // Trophy banners and the 9:16 crop guides float above every route
+        // without blocking taps below.
         builder: (context, child) => Stack(
           fit: StackFit.expand,
           children: [
             if (child != null) child,
             TrophyBannerOverlay(queue: state.trophyQueue),
+            const StreamerCropOverlay(),
           ],
         ),
         home: const AtlasShell(),

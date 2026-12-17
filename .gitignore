@@ -5,7 +5,7 @@
 .pub/
 build/
 coverage/
-android/
+/android/
 web/
 *.iml
 .idea/

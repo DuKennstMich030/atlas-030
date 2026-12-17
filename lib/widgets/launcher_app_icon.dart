@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 enum LauncherGlyph {
   map, book, progress, key, compass, clock, palette, document,
-  profile, shield, districts, info,
+  profile, shield, districts, info, share,
 }
 
 class LauncherAppIcon extends StatelessWidget {
@@ -183,6 +183,13 @@ class _GlyphPainter extends CustomPainter {
         ring(32, 32, 14);
         ring(32, 25, 1);
         line(32, 32, 32, 40);
+      case LauncherGlyph.share:
+        // Upload arrow inside a 9:16 frame.
+        box(23, 16, 18, 32);
+        line(32, 38, 32, 23);
+        line(27, 28, 32, 23);
+        line(37, 28, 32, 23);
+        line(28, 43, 36, 43);
     }
     if (isNew) {
       const center = Offset(53, 11);

@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,6 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      pages_enabled: ${{ steps.pages.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
 
@@ -79,20 +82,55 @@ jobs:
           flutter test
           retry flutter build web --release --base-href /atlas-030/
 
-      - uses: actions/configure-pages@v5
+      # Deploying needs Settings > Pages > Source: GitHub Actions. Until then
+      # the build is kept as a regular artifact instead of failing the run.
+      - name: Check GitHub Pages availability
+        id: pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          if source=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '.build_type // "legacy"' 2>&1); then
+            if [[ "$source" == "workflow" ]]; then
+              echo "enabled=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::warning title=GitHub Pages source::Pages builds from '$source'. Set Settings > Pages > Source to GitHub Actions to deploy this workflow's build."
+          elif [[ "$source" == *"HTTP 404"* ]]; then
+            echo "::warning title=GitHub Pages disabled::Enable Settings > Pages > Source: GitHub Actions. The web build is uploaded as the atlas-030-web artifact instead."
+          else
+            echo "::error title=GitHub Pages check failed::$source"
+            exit 1
+          fi
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/configure-pages@v5
+        if: steps.pages.outputs.enabled == 'true'
 
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.pages.outputs.enabled == 'true'
         with:
           path: build/web
 
+      - name: Keep web build as artifact (Pages not deployable)
+        if: steps.pages.outputs.enabled == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-030-web
+          path: build/web
+          if-no-files-found: error
+
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.build.outputs.pages_enabled == 'true'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:

@@ -12,6 +12,7 @@ Bedarf lokal erzeugt und nicht versioniert:
 ```sh
 flutter create --org com.dukennstmich030 --project-name atlas_030 --platforms=android,web .
 rm -f test/widget_test.dart
+python3 tool/apply_platform_bridge.py android
 flutter pub get
 flutter analyze --no-fatal-infos
 flutter test
@@ -61,6 +62,46 @@ Die Küstenkarte enthält 90 Orte in sechs Bezirken und bündelt sie beim
 Herauszoomen. Neue Installationen zeigen alle Kapitel an. Unter
 **Story-Shield** lässt sich die Anzeige auf frühere Kapitel begrenzen.
 
-Die Workflows erstellen die Android- und Web-Plattformverzeichnisse selbst.
-Für ein dauerhaft signiertes Android-Release können die entsprechenden
-Repository-Secrets für den Keystore eingerichtet werden.
+## Creator-Werkzeuge
+
+Der **Streamer-Clean-HUD** wird mit dem Kamerasymbol im Launcher-HUD oder in
+der Kartenleiste umgeschaltet, alternativ unter **Einstellungen**. Er zeigt
+`ATLAS AGENT` statt des Spielernamens und blendet die JSON-Datensicherung,
+Versionsangaben sowie Herausgeber und Kontakt im Impressum aus. Die
+HUD-Flächen werden nahezu deckend, Koordinaten- und Distanzanzeigen 15 %
+größer. Der Schalter **9:16-Bildrahmen** zeichnet zusätzlich Eckmarken für
+Hochformat-Aufnahmen, die keine Eingaben abfangen. Beide Einstellungen werden
+lokal gespeichert (`atlas_streamer_hud_enabled`, `atlas_streamer_crop_guides`).
+
+Die **9:16 Share-Card** lässt sich unter **Fortschritt**, auf Seite 2 des
+Launchers, bei gefundenen Orten auf der Karte und bei Tresor-Codes öffnen. Sie
+zeigt entweder den Gesamtfortschritt mit Entdeckerrang, Lieblingsbezirk (der
+Bezirk mit den meisten Funden) und Jagd-Serie oder einen einzelnen Fundort.
+Die Karte ist 360 × 640 dp groß und wird mit dreifacher Pixeldichte als PNG
+mit 1080 × 1920 px exportiert. Die Bereiche 0–222 px oben und 1560–1920 px
+unten bleiben für die Bedienelemente der Videoplattformen frei. Die Vorschau
+kann diese Safe-Zones einblenden; im Export erscheinen sie nicht.
+
+Geteilt wird ohne zusätzliche Pakete über den Kanal
+`com.dukennstmich030.atlas030/platform_bridge`. Android öffnet
+`Intent.ACTION_SEND` mit einem `FileProvider`, iOS einen
+`UIActivityViewController`. Ohne nativen Handler, etwa im Web oder in Tests,
+landet eine Textzusammenfassung in der Zwischenablage. Die nativen Teile
+liegen unter `native/` und werden nach `flutter create` eingespielt:
+
+```sh
+python3 tool/apply_platform_bridge.py android
+python3 tool/apply_platform_bridge.py ios  # nach flutter create --platforms=ios
+```
+
+## Workflows
+
+Die Workflows erstellen die Plattformverzeichnisse selbst und spielen die
+Share-Brücke ein. Für ein dauerhaft signiertes Android-Release können die
+entsprechenden Repository-Secrets für den Keystore eingerichtet werden.
+
+Die Web-Version wird über GitHub Pages veröffentlicht (`contents: read`,
+`pages: write`, `id-token: write`). Dazu muss unter *Settings → Pages* die
+Quelle **GitHub Actions** gewählt sein. Solange Pages nicht eingerichtet ist,
+lädt der Workflow den Web-Build als Artefakt `atlas-030-web` hoch, statt
+fehlzuschlagen.

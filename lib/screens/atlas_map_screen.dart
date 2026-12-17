@@ -1,6 +1,9 @@
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
+import 'package:atlas_030/providers/streamer_mode_provider.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
+import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
+import 'package:atlas_030/widgets/creator/streamer_hud_toggle.dart';
 import 'package:atlas_030/widgets/map/atlas_cartography.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/atlas_map_palette.dart';
@@ -43,6 +46,7 @@ class AtlasMapScreen extends StatelessWidget {
               ),
         title: const Text('KARTE'),
         actions: [
+          const StreamerHudToggleButton(),
           IconButton(
             tooltip: 'Karte filtern',
             onPressed: () => showModalBottomSheet<void>(
@@ -329,19 +333,18 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
               right: 10,
               child: ValueListenableBuilder<AtlasWorldCoordinate>(
                 valueListenable: _worldCenter,
-                builder: (context, coordinate, _) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xE60B1222),
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: Colors.white.withValues(alpha: .16)),
-                  ),
+                builder: (context, coordinate, _) => _MapHudPanel(
+                  radius: 9,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                     child: Text(
                       'KOORD. ${coordinate.formatted}',
-                      style: const TextStyle(
+                      key: const ValueKey('map-coordinate-readout'),
+                      style: TextStyle(
                         color: AtlasMapPalette.text,
-                        fontSize: 10,
+                        fontSize: StreamerModeProvider.maybeOf(context)
+                                ?.readoutFontSize(10) ??
+                            10,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -357,12 +360,8 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
             Positioned(
               left: 10,
               bottom: 10,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: const Color(0xE60B1222),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white.withValues(alpha: .16)),
-                ),
+              child: _MapHudPanel(
+                radius: 12,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -581,6 +580,7 @@ void _showPinDetails(BuildContext context, AtlasState state, AtlasPin pin) {
             builder: (context, _) {
               final item = current;
               final coordinate = projectAtlasWorldCoordinate(Offset(item.x, item.y)).formatted;
+              final streamer = StreamerModeProvider.maybeOf(context);
               final completed = state.completedPinIds;
               final route = state.routePinIds;
               final candidates = state.pins.where((candidate) =>
@@ -597,7 +597,10 @@ void _showPinDetails(BuildContext context, AtlasState state, AtlasPin pin) {
                 isInRoute: route.contains(item.id),
                 routeIsFull: route.length >= 5,
                 coordinate: coordinate,
+                coordinateFontSize: streamer?.readoutFontSize(12) ?? 12,
                 onClose: () => Navigator.pop(context),
+                onShareSpot: () =>
+                    ShareCardGeneratorSheet.show(context, pin: item),
                 onCopyCoordinate: () async {
                   try {
                     await Clipboard.setData(ClipboardData(text: coordinate));
@@ -787,7 +790,9 @@ class _SelectedPinCard extends StatelessWidget {
     required this.isInRoute,
     required this.routeIsFull,
     required this.coordinate,
+    this.coordinateFontSize = 12,
     required this.onClose,
+    required this.onShareSpot,
     required this.onCopyCoordinate,
     required this.onNextUndiscovered,
     required this.onToggleCompleted,
@@ -799,7 +804,11 @@ class _SelectedPinCard extends StatelessWidget {
   final bool isInRoute;
   final bool routeIsFull;
   final String coordinate;
+  final double coordinateFontSize;
   final VoidCallback onClose;
+
+  /// Opens the 9:16 spot card; available once the place is discovered.
+  final VoidCallback onShareSpot;
   final VoidCallback onCopyCoordinate;
   final VoidCallback? onNextUndiscovered;
   final VoidCallback onToggleCompleted;
@@ -874,9 +883,10 @@ class _SelectedPinCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Koordinaten  $coordinate',
-                        style: const TextStyle(
+                        key: const ValueKey('pin-coordinate-readout'),
+                        style: TextStyle(
                           color: AtlasMapPalette.accent,
-                          fontSize: 12,
+                          fontSize: coordinateFontSize,
                         ),
                       ),
                     ),
@@ -933,6 +943,19 @@ class _SelectedPinCard extends StatelessWidget {
                   label: const Text('Nächstes Unentdecktes'),
                 ),
               ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: const ValueKey('pin-share-card'),
+                  onPressed: isCompleted ? onShareSpot : null,
+                  icon: const Icon(Icons.ios_share, size: 18),
+                  label: Text(
+                    isCompleted
+                        ? ShareCardGeneratorSheet.spotEntryLabelDe
+                        : '9:16 Fundort-Card nach dem Fund verfügbar',
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -983,6 +1006,11 @@ class _RouteCockpit extends StatelessWidget {
     final eta = state.nextRoutePin == null
         ? '—'
         : '~${state.routeEtaMinutes.ceil()} Min.';
+    final streamer = StreamerModeProvider.maybeOf(context);
+    final readoutBase = DefaultTextStyle.of(context).style.fontSize ?? 14;
+    final readoutSize = streamer != null && streamer.isStreamerMode
+        ? streamer.readoutFontSize(readoutBase)
+        : null;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -1059,14 +1087,20 @@ class _RouteCockpit extends StatelessWidget {
                       children: [
                         Text(
                           'Distanz: $distance',
-                          style: const TextStyle(
+                          key: const ValueKey('route-distance-readout'),
+                          style: TextStyle(
                             color: AtlasMapPalette.text,
                             fontWeight: FontWeight.w700,
+                            fontSize: readoutSize,
                           ),
                         ),
                         Text(
                           'Fahrzeit: $eta',
-                          style: const TextStyle(color: AtlasMapPalette.muted),
+                          key: const ValueKey('route-eta-readout'),
+                          style: TextStyle(
+                            color: AtlasMapPalette.muted,
+                            fontSize: readoutSize,
+                          ),
                         ),
                       ],
                     ),
@@ -1143,10 +1177,13 @@ class _MapStatusChip extends StatelessWidget {
   final IconData icon;
   final String text;
 
+  static const _fill = Color(0xE60E1629);
+
   @override
   Widget build(BuildContext context) => DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xE60E1629),
+          color: StreamerModeProvider.maybeOf(context)?.hudPanelColor(_fill) ??
+              _fill,
           borderRadius: BorderRadius.circular(7),
           border: Border.all(color: const Color(0x661854B0)),
         ),
@@ -1169,6 +1206,27 @@ class _MapStatusChip extends StatelessWidget {
             ],
           ),
         ),
+      );
+}
+
+/// Translucent map HUD panel that turns near-opaque in streamer mode.
+class _MapHudPanel extends StatelessWidget {
+  const _MapHudPanel({required this.radius, required this.child});
+
+  static const _fill = Color(0xE60B1222);
+
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: StreamerModeProvider.maybeOf(context)?.hudPanelColor(_fill) ??
+              _fill,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: Colors.white.withValues(alpha: .16)),
+        ),
+        child: child,
       );
 }
 

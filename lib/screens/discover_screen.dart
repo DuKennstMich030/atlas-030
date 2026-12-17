@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
+import '../providers/streamer_mode_provider.dart';
 import '../services/atlas_search_engine.dart';
 import '../theme/atlas_theme.dart';
 import 'atlas_widgets.dart';
@@ -513,12 +514,20 @@ IconData _resultIcon(String kind) => switch (kind) {
 void _showLegal(BuildContext context) {
   showDialog<void>(context: context, builder: (context) => AlertDialog(
     title: const Text('Rechtliches & Impressum'),
-    content: const SingleChildScrollView(child: Text(
+    content: SingleChildScrollView(child: Text(
       'ATLAS 030 ist ein unabhängiges Begleitprojekt. Alle genannten Marken und Namen gehören ihren jeweiligen Rechteinhabern. Es besteht keine Verbindung zu oder Unterstützung durch deren Rechteinhaber.\n\n'
       'Die App funktioniert offline. Fortschritt und Einstellungen werden lokal auf diesem Gerät gespeichert. Es werden keine Telemetrie- oder Analysedaten übertragen.\n\n'
-      'Kontakt: ${AppConfig.legalContactName}\nE-Mail: ${AppConfig.legalContactEmail}\n'
-      'Impressum: ${AppConfig.legalImprint}\nDatenschutz: ${AppConfig.legalPrivacyPolicy}',
+      '${_legalContactLines(context)}\n'
+      'Datenschutz: ${AppConfig.legalPrivacyPolicy}',
     )),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen'))],
   ));
 }
+
+/// Personal contact fields stay hidden while the Streamer-Clean-HUD is on.
+String _legalContactLines(BuildContext context) =>
+    StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false
+        ? 'Kontakt, E-Mail & Impressum: ${StreamerModeProvider.hiddenNoticeDe}'
+        : 'Kontakt: ${AppConfig.legalContactName}\n'
+            'E-Mail: ${AppConfig.legalContactEmail}\n'
+            'Impressum: ${AppConfig.legalImprint}';

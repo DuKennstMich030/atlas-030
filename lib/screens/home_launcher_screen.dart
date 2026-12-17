@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
+import '../providers/streamer_mode_provider.dart';
 import '../services/atlas_search_engine.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/common/atlas_district_banner.dart';
+import '../widgets/creator/share_card_sheet.dart';
+import '../widgets/creator/streamer_hud_toggle.dart';
 import '../widgets/daily_hunt/daily_hunt_hud_card.dart';
 import '../widgets/launcher_app_icon.dart';
 import '../widgets/world_scene_backdrop.dart';
@@ -41,6 +46,9 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
     final rank = state.explorerRank;
+    final streamer = StreamerModeProvider.maybeOf(context);
+    final streaming = streamer?.isStreamerMode ?? false;
+    Color panel(Color regular) => streamer?.hudPanelColor(regular) ?? regular;
     return Scaffold(
       backgroundColor: AtlasColors.background,
       body: Stack(
@@ -86,7 +94,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
                             colors: [
-                              _themeAccent(state.worldTheme),
+                              atlasWorldThemeAccent(state.worldTheme),
                               const Color(0xFF9D4EDD),
                               Colors.white.withValues(alpha: .75),
                             ],
@@ -104,15 +112,12 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              state.playerName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AtlasColors.text,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 17,
+                            _PlayerName(
+                              name: StreamerModeProvider.resolvePlayerName(
+                                state.playerName,
+                                masked: streaming,
                               ),
+                              masked: streaming,
                             ),
                             Text(
                               '${state.activeCompanionName}\n${state.activeSafehouse?.district ?? 'Kein Unterschlupf gewählt'}',
@@ -130,25 +135,32 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          _StatusPill(chapter: state.activeChapter),
+                          _StatusPill(
+                            chapter: state.activeChapter,
+                            color: panel(_hudPanel),
+                          ),
                           const SizedBox(height: 4),
                           Row(
                             children: [
                               _QuickButton(
                                 icon: Icons.palette_outlined,
                                 label: 'Profil & Themen',
+                                color: panel(_hudPanel),
                                 onTap: () => widget.onOpen(6),
                               ),
                               _QuickButton(
                                 icon: Icons.timer_outlined,
                                 label: 'Sitzung',
+                                color: panel(_hudPanel),
                                 onTap: () => widget.onOpen(5),
                               ),
                               _QuickButton(
                                 icon: Icons.tune,
                                 label: 'Einstellungen',
+                                color: panel(_hudPanel),
                                 onTap: () => _showSettings(context),
                               ),
+                              const StreamerHudToggleButton(panelColor: _hudPanel),
                             ],
                           ),
                         ],
@@ -178,7 +190,8 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                     explorerXp: rank.xp,
                     levelFraction: rank.levelFraction,
                     xpToNextLevel: rank.xpToNextLevel,
-                    accent: _themeAccent(state.worldTheme),
+                    accent: atlasWorldThemeAccent(state.worldTheme),
+                    panelColor: panel(DailyHuntHudCard.defaultPanelColor),
                     onTaskTap: (task) {
                       final targetId = state.focusDailyHuntTask(task);
                       widget.onOpen(1, targetId: targetId);
@@ -186,7 +199,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                   ),
                   SizedBox(height: sectionGap),
                   Material(
-                    color: const Color(0xE60B1222),
+                    color: panel(_hudPanel),
                     borderRadius: BorderRadius.circular(18),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(18),
@@ -202,7 +215,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                           gradient: LinearGradient(
                             colors: [
                               Colors.white.withValues(alpha: .08),
-                              const Color(0xE60B1222),
+                              panel(_hudPanel),
                             ],
                           ),
                         ),
@@ -245,7 +258,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                         key: const ValueKey('launcher-page-badge'),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: const Color(0xD9070D1A),
+                          color: panel(const Color(0xD9070D1A)),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: Colors.white.withValues(alpha: .16)),
                         ),
@@ -270,7 +283,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                       children: [
                         _TilePage(
                           tiles: [
-                            _TileData('Karte', LauncherGlyph.map, 1, _themeAccent(state.worldTheme)),
+                            _TileData('Karte', LauncherGlyph.map, 1, atlasWorldThemeAccent(state.worldTheme)),
                             const _TileData('Codex', LauncherGlyph.book, 3, Color(0xFFFFB74D)),
                             const _TileData('Fortschritt', LauncherGlyph.progress, 2, Color(0xFF69F0AE)),
                             const _TileData('Tresor-Codes', LauncherGlyph.key, 3, Color(0xFFFF8A65), section: 8),
@@ -287,6 +300,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                             const _TileData('Story-Shield', LauncherGlyph.shield, -3, Color(0xFF80CBC4)),
                             const _TileData('Bezirke', LauncherGlyph.districts, -4, Color(0xFF80D8FF)),
                             const _TileData('Über App', LauncherGlyph.info, -6, Color(0xFFFFAB91)),
+                            const _TileData('Share-Card', LauncherGlyph.share, -7, Color(0xFF00E5FF)),
                           ],
                           onTap: (tile) => _activateTile(context, state, tile),
                         ),
@@ -305,7 +319,7 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                           height: 6,
                           decoration: BoxDecoration(
                             color: _page == index
-                                ? _themeAccent(state.worldTheme)
+                                ? atlasWorldThemeAccent(state.worldTheme)
                                 : Colors.white.withValues(alpha: .32),
                             borderRadius: BorderRadius.circular(5),
                           ),
@@ -359,6 +373,9 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
         break;
       case -6:
         _showOverview(context, state);
+        break;
+      case -7:
+        unawaited(ShareCardGeneratorSheet.show(context));
         break;
       default:
         if (tile.route == 1) state.setQuery('');
@@ -437,40 +454,75 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
 
   Future<void> _showSettings(BuildContext context) =>
       showModalBottomSheet<void>(
-          context: context,
-          backgroundColor: AtlasColors.background,
-          builder: (sheetContext) => SafeArea(
-            child: Padding(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: AtlasColors.background,
+        builder: (sheetContext) {
+          final streamer = StreamerModeProvider.maybeOf(sheetContext);
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
               padding: const EdgeInsets.all(20),
-              child: Wrap(
-                runSpacing: 6,
-                children: [
-                  Text('EINSTELLUNGEN', style: Theme.of(context).textTheme.titleLarge),
-                  const ListTile(
-                    leading: Icon(Icons.offline_bolt_outlined, color: AtlasColors.accent),
-                    title: Text('Offline-Modus'),
-                    subtitle: Text('Deine Daten bleiben auf diesem Gerät.'),
+              children: [
+                Text('EINSTELLUNGEN', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 6),
+                const ListTile(
+                  leading: Icon(Icons.offline_bolt_outlined, color: AtlasColors.accent),
+                  title: Text('Offline-Modus'),
+                  subtitle: Text('Deine Daten bleiben auf diesem Gerät.'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.palette_outlined, color: AtlasColors.accent),
+                  title: const Text('Weltstudio öffnen'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    widget.onOpen(6);
+                  },
+                ),
+                if (streamer != null) ...[
+                  SwitchListTile(
+                    key: const ValueKey('settings-streamer-hud'),
+                    secondary: Icon(
+                      streamer.isStreamerMode
+                          ? Icons.videocam_rounded
+                          : Icons.videocam_outlined,
+                      color: streamer.isStreamerMode
+                          ? StreamerHudToggleButton.activeColor
+                          : AtlasColors.accent,
+                    ),
+                    title: const Text(StreamerModeProvider.toggleTooltipDe),
+                    subtitle: const Text(
+                      'Blendet Namen, Datensicherung und Versionsangaben aus und verstärkt den HUD-Kontrast für Aufnahmen.',
+                    ),
+                    value: streamer.isStreamerMode,
+                    onChanged: (_) => unawaited(streamer.toggleStreamerMode()),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.palette_outlined, color: AtlasColors.accent),
-                    title: const Text('Weltstudio öffnen'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      widget.onOpen(6);
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.info_outline, color: AtlasColors.accent),
-                    title: const Text('Rechtliches & Impressum'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      _showImprint(context);
-                    },
+                  SwitchListTile(
+                    key: const ValueKey('settings-crop-guides'),
+                    secondary: const Icon(Icons.crop_portrait, color: AtlasColors.accent),
+                    title: const Text('9:16-Bildrahmen'),
+                    subtitle: const Text(
+                      'Eckmarken für Hochformat-Aufnahmen – nur mit aktivem Streamer-Clean-HUD.',
+                    ),
+                    value: streamer.showNineSixteenGuides,
+                    onChanged: streamer.isStreamerMode
+                        ? (_) => unawaited(streamer.toggleNineSixteenGuides())
+                        : null,
                   ),
                 ],
-              ),
+                ListTile(
+                  leading: const Icon(Icons.info_outline, color: AtlasColors.accent),
+                  title: const Text('Rechtliches & Impressum'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showImprint(context);
+                  },
+                ),
+              ],
             ),
-          ),
+          );
+        },
       );
 
   Future<void> _showStoryShield(BuildContext context, AtlasState state) =>
@@ -568,7 +620,11 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${AppConfig.appSubtitle} · Version ${AppConfig.appVersion}'),
+                  Text(
+                    _isStreaming(context)
+                        ? '${AppConfig.appSubtitle} · Version: ${StreamerModeProvider.hiddenNoticeDe}'
+                        : '${AppConfig.appSubtitle} · Version ${AppConfig.appVersion}',
+                  ),
                   const SizedBox(height: 12),
                   const _OverviewRow(
                     icon: Icons.offline_bolt_outlined,
@@ -601,21 +657,29 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
   Future<void> _showImprint(BuildContext context) =>
       showDialog<void>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Impressum'),
-            content: const SingleChildScrollView(
-              child: Text(
-                'ATLAS 030 von DuKennstMich030 ist ein unabhängiges, lokal gespeichertes Begleitprojekt mit einer eigens gestalteten Küstenwelt. Es ist nicht mit einem Spielehersteller verbunden.\n\n'
-                'Impressum und Kontakt: Angaben werden vom Herausgeber ergänzt. Die App überträgt keine Analyse- oder Nutzungsdaten.',
+          builder: (context) {
+            // The Streamer-Clean-HUD hides the publisher handle and contact.
+            final streaming = _isStreaming(context);
+            final publisher = streaming ? 'ATLAS 030' : 'ATLAS 030 von DuKennstMich030';
+            final contact = streaming
+                ? 'Impressum und Kontakt: ${StreamerModeProvider.hiddenNoticeDe}.'
+                : 'Impressum und Kontakt: Angaben werden vom Herausgeber ergänzt.';
+            return AlertDialog(
+              title: const Text('Impressum'),
+              content: SingleChildScrollView(
+                child: Text(
+                  '$publisher ist ein unabhängiges, lokal gespeichertes Begleitprojekt mit einer eigens gestalteten Küstenwelt. Es ist nicht mit einem Spielehersteller verbunden.\n\n'
+                  '$contact Die App überträgt keine Analyse- oder Nutzungsdaten.',
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Schließen'),
-              ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Schließen'),
+                ),
+              ],
+            );
+          },
       );
 }
 
@@ -699,15 +763,53 @@ class _TileData {
   final bool isNew;
 }
 
+const _hudPanel = Color(0xE60B1222);
+
+bool _isStreaming(BuildContext context) =>
+    StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false;
+
+/// Launcher player name; the short masked label scales instead of
+/// ellipsizing so it stays fully readable on 360 dp screens.
+class _PlayerName extends StatelessWidget {
+  const _PlayerName({required this.name, required this.masked});
+
+  final String name;
+  final bool masked;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      name,
+      key: const ValueKey('launcher-player-name'),
+      maxLines: 1,
+      overflow: masked ? TextOverflow.visible : TextOverflow.ellipsis,
+      softWrap: !masked,
+      style: TextStyle(
+        color: AtlasColors.text,
+        fontWeight: FontWeight.w800,
+        fontSize: 17,
+        letterSpacing: masked ? 1.1 : null,
+      ),
+    );
+    if (!masked) return text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: text,
+    );
+  }
+}
+
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.chapter});
+  const _StatusPill({required this.chapter, required this.color});
 
   final int chapter;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xE60B1222),
+          color: color,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: Colors.white.withValues(alpha: .16)),
         ),
@@ -731,16 +833,18 @@ class _QuickButton extends StatelessWidget {
   const _QuickButton({
     required this.icon,
     required this.label,
+    required this.color,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
+  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Material(
-        color: const Color(0xE60B1222),
+        color: color,
         borderRadius: BorderRadius.circular(13),
         child: IconButton(
           tooltip: label,
@@ -844,11 +948,4 @@ IconData _avatarIcon(String emblem) => switch (emblem) {
       'Welle' => Icons.waves,
       'Sternkarte' => Icons.auto_awesome,
       _ => Icons.explore_outlined,
-    };
-
-Color _themeAccent(String theme) => switch (theme) {
-      'Neon-Hafen bei Nacht' => const Color(0xFF00F0FF),
-      'Korallenbucht-Lagune' => const Color(0xFF1DE9B6),
-      'Südkap-Sturm' => const Color(0xFF40C4FF),
-      _ => const Color(0xFFFF9E2C),
     };
