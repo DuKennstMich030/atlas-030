@@ -31,6 +31,11 @@ folgen `pins.json` und `codes.json`. Der Import ist auf 5 MiB begrenzt. Die
 Prüfsumme ist FNV-1a-32 über das normalisierte, kompakte UTF-8-JSON ohne
 `checksum`; sie ist keine Signatur.
 
+Für eigene Pakete nutzt die Kartenauswahl Orte der Kategorie `stash`,
+`Versteck`, `Unterschlupf` oder `safehouse` sowie Pins, deren `reward` mit
+`Fahrzeug` beginnt. Das aktuelle Paketformat enthält keine Fahrzeuggeschwindigkeiten;
+für diese Fahrzeuge bleibt die Fahrzeit daher unbekannt.
+
 **Weltpakete** findest du auf Seite 2, im Profil und in den Einstellungen.
 Füge JSON direkt oder aus der Zwischenablage ein. Auf Android und iOS kannst
 du auch eine JSON-Datei oder ein eigenes Kartenbild (bis 3 MiB) wählen.

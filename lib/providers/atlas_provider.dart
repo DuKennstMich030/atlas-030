@@ -143,9 +143,9 @@ class AtlasState extends ChangeNotifier {
   List<AtlasChapter> get chapters => _chapters;
   List<AtlasPin> get pins => _pins;
   List<AtlasCode> get codes => _codes;
-  List<AtlasVehicle> get vehicles => _vehicles;
+  List<AtlasVehicle> get vehicles => mapVehicles;
   List<AtlasGear> get gear => _gear;
-  List<AtlasSafehouse> get safehouses => _safehouses;
+  List<AtlasSafehouse> get safehouses => mapSafehouses;
   List<AtlasContract> get contracts => _contracts;
   List<AtlasCharacter> get characters => _characters;
   List<AtlasWorldEntry> get worldEntries => _worldEntries;
@@ -242,9 +242,46 @@ class AtlasState extends ChangeNotifier {
     );
   }
 
-  AtlasVehicle? get activeVehicle => _findById(_vehicles, _activeVehicleId);
+  List<AtlasVehicle> get mapVehicles {
+    if (_activeWorldPack == null) return _vehicles;
+    return [
+      for (final pin in _pins)
+        if (pin.reward.toLowerCase().startsWith('fahrzeug'))
+          AtlasVehicle(
+            id: pin.id,
+            name: pin.title,
+            category: pin.reward,
+            speed: 0,
+            acceleration: 0,
+            handling: 0,
+            topSpeedKmh: 0,
+            chapterMin: pin.chapterMin,
+          ),
+    ];
+  }
+
+  List<AtlasSafehouse> get mapSafehouses {
+    if (_activeWorldPack == null) return _safehouses;
+    return [
+      for (final pin in _pins)
+        if (const {'versteck', 'unterschlupf', 'safehouse'}.contains(
+          atlasPinCategoryLabel(pin.category).toLowerCase(),
+        ))
+          AtlasSafehouse(
+            id: pin.id,
+            name: pin.title,
+            district: pin.district,
+            x: pin.x,
+            y: pin.y,
+            chapterMin: pin.chapterMin,
+            perk: '',
+          ),
+    ];
+  }
+
+  AtlasVehicle? get activeVehicle => _findById(mapVehicles, _activeVehicleId);
   AtlasSafehouse? get activeSafehouse =>
-      _findById(_safehouses, _activeSafehouseId);
+      _findById(mapSafehouses, _activeSafehouseId);
   AtlasSafehouse? get selectedSafehouse => activeSafehouse;
   AtlasVehicle? get selectedVehicle => activeVehicle;
 
@@ -753,7 +790,7 @@ class AtlasState extends ChangeNotifier {
   }
 
   void setActiveVehicle(String? id) {
-    final next = id == null ? null : _findById(_vehicles, id);
+    final next = id == null ? null : _findById(mapVehicles, id);
     if (id != null && (next == null || next.chapterMin > _activeChapter)) {
       return;
     }
@@ -764,7 +801,7 @@ class AtlasState extends ChangeNotifier {
   }
 
   void setActiveSafehouse(String? id) {
-    final next = id == null ? null : _findById(_safehouses, id);
+    final next = id == null ? null : _findById(mapSafehouses, id);
     if (id != null && (next == null || next.chapterMin > _activeChapter)) {
       return;
     }
@@ -947,6 +984,8 @@ class AtlasState extends ChangeNotifier {
     _activeMapImage = image;
     _pins = pack.pins;
     _codes = pack.safeCodes;
+    _activeVehicleId = _validVehicleId(_activeVehicleId, _activeChapter);
+    _activeSafehouseId = _validSafehouseId(_activeSafehouseId, _activeChapter);
     final validIds = _pins.map((pin) => pin.id).toSet();
     _completedPinIds = engine.completedPinIds.where(validIds.contains).toSet();
     _selectedPin = null;
@@ -960,7 +999,7 @@ class AtlasState extends ChangeNotifier {
     _routePinIds = _validRoute(
       storage.readIds(AppConfig.packRouteKey(pack.packId)),
     );
-    _searchIndex = _searchEngine.buildIndex(AtlasCatalog(
+    final searchCatalog = AtlasCatalog(
       chapters: _chapters,
       pins: _pins,
       codes: _codes,
@@ -974,7 +1013,10 @@ class AtlasState extends ChangeNotifier {
       collectibleSets: _collectibleSets,
       wildlife: _wildlife,
       guide: _guide,
-    ));
+    );
+    _searchIndex = custom == null
+        ? _searchEngine.buildIndex(searchCatalog)
+        : _searchEngine.buildWorldPackIndex(searchCatalog);
     _dailyHunt = DailyHuntEngine.restore(
       preferences: storage.preferences,
       packId: pack.packId,
@@ -1350,13 +1392,13 @@ class AtlasState extends ChangeNotifier {
 
   String? _validVehicleId(String? id, int chapter) {
     if (id == null) return null;
-    final vehicle = _findById(_vehicles, id);
+    final vehicle = _findById(mapVehicles, id);
     return vehicle != null && vehicle.chapterMin <= chapter ? id : null;
   }
 
   String? _validSafehouseId(String? id, int chapter) {
     if (id == null) return null;
-    final safehouse = _findById(_safehouses, id);
+    final safehouse = _findById(mapSafehouses, id);
     return safehouse != null && safehouse.chapterMin <= chapter ? id : null;
   }
 

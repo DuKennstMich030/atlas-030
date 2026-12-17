@@ -27,7 +27,10 @@ enum AtlasSpoilerLevel {
 const atlasSearchCircleRadius = .035;
 
 // Numeric codes introduced by a colon ("Safe: 2975") or the word "Code".
-final _labelledCode = RegExp(r'(:|\bCode)(\s*)(\d{3,8})\b');
+final _labelledCode = RegExp(
+  r'(\bcode\s*:|:\s*|\bcode\s+)(\s*)(\d{3,8})\b',
+  caseSensitive: false,
+);
 
 List<String> atlasExtractSecretCodes(String text) => [
       for (final match in _labelledCode.allMatches(text)) match.group(3)!,
@@ -64,11 +67,15 @@ extension AtlasPinSpoiler on AtlasPin {
 
   /// The tip text that may be shown at [level].
   String tipAt(AtlasSpoilerLevel level, {required bool completed}) {
-    if (level == AtlasSpoilerLevel.exact || completed || !isSpoilerSensitive) {
+    if (level == AtlasSpoilerLevel.exact || completed) {
       return tip;
     }
-    if (spoilerHint.isNotEmpty) return spoilerHint;
-    if (level == AtlasSpoilerLevel.searchCircle) return '';
+    if (spoilerHint.isNotEmpty) {
+      return atlasMaskSecretCodes(spoilerHint, safeCode: safeCode);
+    }
+    if (level == AtlasSpoilerLevel.searchCircle && isSpoilerSensitive) {
+      return '';
+    }
     return atlasMaskSecretCodes(tip, safeCode: safeCode);
   }
 

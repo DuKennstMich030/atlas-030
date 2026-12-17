@@ -209,6 +209,30 @@ void main() {
         'Schau in die Umkleide.');
     expect(atlasMaskSecretCodes('PIN 7777 merken', safeCode: '7777'),
         'PIN •••• merken');
+    expect(
+      atlasMaskSecretCodes('(Code 80085), code: 12345 und CODE 031462'),
+      '(Code •••••), code: ••••• und CODE ••••••',
+    );
+    expect(
+      atlasMaskSecretCodes('Treffen um 02:00 Uhr, Kapitel 12345'),
+      'Treffen um 02:00 Uhr, Kapitel 12345',
+    );
+    const landmark = AtlasPin(
+      id: 'public',
+      title: 'Flugplatz',
+      district: 'Vice City',
+      category: 'landmark',
+      x: .5,
+      y: .5,
+      chapterMin: 1,
+      missable: false,
+      tip: 'Westlich davon (Code 80085).',
+      spoilerHint: 'Suche bei Code 80085.',
+    );
+    expect(landmark.tipAt(AtlasSpoilerLevel.searchCircle, completed: false),
+        'Suche bei Code •••••.');
+    expect(landmark.tipAt(AtlasSpoilerLevel.hint, completed: false),
+        'Suche bei Code •••••.');
   });
 
   test('bundled catalogs contain the required owned records', () async {

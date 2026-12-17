@@ -612,16 +612,23 @@ class _HomeLauncherScreenState extends State<HomeLauncherScreen> {
                         final found = available
                             .where((pin) => state.completedPinIds.contains(pin.id))
                             .length;
+                        final landmarks = groups[district]!
+                            .where((pin) => pin.category == 'landmark')
+                            .toList(growable: false);
                         return ListTile(
                           key: ValueKey('district-$district'),
                           leading: SizedBox(
                             width: 56,
                             height: 40,
-                            child: AtlasDistrictBanner(
-                              district: district,
-                              height: 40,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
+                            child: state.activePackId ==
+                                        AppConfig.defaultWorldPackId &&
+                                    landmarks.isNotEmpty
+                                ? _DistrictMapThumbnail(pins: landmarks)
+                                : AtlasDistrictBanner(
+                                    district: district,
+                                    height: 40,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
                           ),
                           title: Text(district),
                           subtitle: Text(
@@ -945,7 +952,7 @@ class _UnifiedSearchSheet extends StatelessWidget {
                           ),
                           leading: const Icon(Icons.place_outlined, color: AtlasColors.accent),
                           title: Text(entry.title),
-                          subtitle: Text(_entryKindLabel(entry.kind)),
+                          subtitle: Text(_entryLabel(entry)),
                           onTap: () => onOpenEntry(entry),
                         );
                       },
@@ -959,6 +966,48 @@ class _UnifiedSearchSheet extends StatelessWidget {
       );
 }
 
+class _DistrictMapThumbnail extends StatelessWidget {
+  const _DistrictMapThumbnail({required this.pins});
+
+  final List<AtlasPin> pins;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = pins.map((pin) => pin.x).reduce((a, b) => a + b) / pins.length;
+    final y = pins.map((pin) => pin.y).reduce((a, b) => a + b) / pins.length;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: AtlasColors.accent.withValues(alpha: .7)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(7),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.maxWidth * 4;
+            return Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned(
+                  left: constraints.maxWidth / 2 - x * size,
+                  top: constraints.maxHeight / 2 - y * size,
+                  width: size,
+                  height: size,
+                  child: Image.asset(
+                    AppConfig.worldMapArtworkAsset,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 String _entryKindLabel(String kind) => switch (kind) {
       'chapter' => 'Kapitel',
       'pin' => 'Ort · Karte',
@@ -969,6 +1018,19 @@ String _entryKindLabel(String kind) => switch (kind) {
       'safehouse' => 'Unterschlupf · Codex',
       _ => 'Katalogeintrag',
     };
+
+String _entryLabel(AtlasSearchEntry entry) {
+  if (entry.kind != 'pin') return _entryKindLabel(entry.kind);
+  final pin = entry.item as AtlasPin;
+  final reward = pin.reward.toLowerCase();
+  if (reward.startsWith('charakter')) return 'Charakter · Karte';
+  if (reward.startsWith('fahrzeug')) return 'Fahrzeug · Karte';
+  if (reward.startsWith('waffe')) return 'Waffe · Karte';
+  if (reward.startsWith('fraktion')) return 'Fraktion · Karte';
+  if (reward.startsWith('radio')) return 'Radio · Karte';
+  if (reward.startsWith('tierwelt')) return 'Tierwelt · Karte';
+  return _entryKindLabel(entry.kind);
+}
 
 IconData _avatarIcon(String emblem) => switch (emblem) {
       'Leuchtfeuer' => Icons.lightbulb_outline,

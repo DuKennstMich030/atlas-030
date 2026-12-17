@@ -1287,16 +1287,18 @@ class _RouteCockpit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final availableSafehouses = state.safehouses
+    final availableSafehouses = state.mapSafehouses
         .where((safehouse) => safehouse.chapterMin <= state.activeChapter)
         .toList(growable: false);
-    final availableVehicles = state.vehicles
+    final availableVehicles = state.mapVehicles
         .where((vehicle) => vehicle.chapterMin <= state.activeChapter)
         .toList(growable: false);
     final distance = formatAtlasDistance(state.routeDistanceKm);
     final eta = state.nextRoutePin == null
         ? '—'
-        : '~${state.routeEtaMinutes.ceil()} Min.';
+        : state.activeVehicle != null && state.activeVehicle!.topSpeedKmh <= 0
+            ? 'Geschwindigkeit unbekannt'
+            : '~${state.routeEtaMinutes.ceil()} Min.';
     final streamer = StreamerModeProvider.maybeOf(context);
     final readoutBase = DefaultTextStyle.of(context).style.fontSize ?? 14;
     final readoutSize = streamer != null && streamer.isStreamerMode
