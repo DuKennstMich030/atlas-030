@@ -204,7 +204,7 @@ AtlasMapPoint projectAtlasPin(
   return AtlasMapPoint(
     id: pin.id,
     label: pin.publicTitle,
-    category: pin.category,
+    category: pin.taxonomyKey,
     district: pin.district,
     x: position.dx.clamp(0.0, 1.0).toDouble(),
     y: position.dy.clamp(0.0, 1.0).toDouble(),

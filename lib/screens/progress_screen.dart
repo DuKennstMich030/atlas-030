@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/companion/trophies/trophy_notification_queue.dart';
 import '../providers/atlas_provider.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/companion/companion_widgets.dart';
 import '../widgets/creator/share_card_sheet.dart';
 import '../widgets/creator/share_card_canvas.dart';
 import '../widgets/daily_hunt/daily_hunt_hud_card.dart';
@@ -24,7 +25,7 @@ class ProgressScreen extends StatelessWidget {
     final sets = state.collectibleSets.any((item) => item.chapterMin <= state.activeChapter);
     final wildlife = state.wildlife.any((item) => item.chapterMin <= state.activeChapter);
     return DefaultTabController(
-      length: 3 + (sets ? 1 : 0) + (wildlife ? 1 : 0),
+      length: 4 + (sets ? 1 : 0) + (wildlife ? 1 : 0),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Checkliste'),
@@ -59,6 +60,7 @@ class ProgressScreen extends StatelessWidget {
               Tab(text: 'Übersicht'),
               Tab(text: 'Trophäen'),
               Tab(text: 'Story-Kapitel'),
+              Tab(text: 'Sammelkarten'),
               if (sets) const Tab(text: 'Sammelsets'),
               if (wildlife) const Tab(text: 'Tierwelt'),
             ],
@@ -88,6 +90,7 @@ class ProgressScreen extends StatelessWidget {
                       _OverviewTab(onMapJump: onMapJump, onShowMap: onShowMap),
                       const _TrophiesTab(),
                       const _ChaptersTab(),
+                      _TradingCardsTab(onMapJump: onMapJump),
                       if (sets) _CollectibleSetsTab(onMapJump: onMapJump),
                       if (wildlife) const _WildlifeTab(),
                     ],
@@ -207,6 +210,8 @@ class _OverviewTab extends StatelessWidget {
               onTap: () => onMapJump?.call(pin.id),
             ),
         ],
+        const SizedBox(height: 16),
+        _NowOrNeverSection(onMapJump: onMapJump),
         _MissableWarning(onMapJump: onMapJump),
         const SizedBox(height: 20),
         Text('BEZIRKE', style: Theme.of(context).textTheme.labelLarge),
@@ -643,4 +648,165 @@ String _joinUniqueMetadata(Iterable<String> fields) {
       .map((part) => part.trim())
       .where((part) => part.isNotEmpty && seen.add(part.toLowerCase()))
       .join(' · ');
+}
+
+/// „Jetzt noch holen“ pill with the open one-way entries of the active
+/// chapter. The pill state is a scoped [ValueNotifier].
+class _NowOrNeverSection extends StatefulWidget {
+  const _NowOrNeverSection({required this.onMapJump});
+
+  final ValueChanged<String>? onMapJump;
+
+  @override
+  State<_NowOrNeverSection> createState() => _NowOrNeverSectionState();
+}
+
+class _NowOrNeverSectionState extends State<_NowOrNeverSection> {
+  final _expanded = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _expanded.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pins = context.select<AtlasState, List<AtlasPin>>((s) => s.nowOrNeverPins);
+    return ValueListenableBuilder<bool>(
+      valueListenable: _expanded,
+      builder: (context, expanded, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NowOrNeverPill(
+            selected: expanded,
+            count: pins.length,
+            onChanged: (value) => _expanded.value = value,
+          ),
+          if (expanded && pins.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text('In diesem Kapitel ist gerade nichts verpassbar offen.'),
+            ),
+          if (expanded)
+            for (final pin in pins)
+              _ChecklistToggleTile(
+                key: ValueKey('now-or-never-${pin.id}'),
+                pin: pin,
+                onMapJump: widget.onMapJump,
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Checklist row with a tactile completion toggle.
+class _ChecklistToggleTile extends StatelessWidget {
+  const _ChecklistToggleTile({super.key, required this.pin, this.onMapJump});
+
+  final AtlasPin pin;
+  final ValueChanged<String>? onMapJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = context.select<AtlasState, bool>(
+      (s) => s.completedPinIds.contains(pin.id),
+    );
+    final state = context.read<AtlasState>();
+    return CheckboxListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: done,
+      onChanged: (_) {
+        atlasSelectionHaptic();
+        state.togglePinCompleted(pin.id);
+      },
+      title: Text(pin.publicTitle),
+      subtitle: Text(
+        '${pin.district} · ${pin.availabilityType.labelDe}'
+        '${pin.interiorGroupId != null ? ' · Vor Verlassen mitnehmen' : ''}',
+      ),
+      secondary: onMapJump == null
+          ? null
+          : IconButton(
+              tooltip: 'Auf der Karte zeigen',
+              onPressed: () => onMapJump!(pin.id),
+              icon: const Icon(Icons.map_outlined),
+            ),
+    );
+  }
+}
+
+/// 18-set trading card overview plus the cards hidden inside interiors.
+class _TradingCardsTab extends StatelessWidget {
+  const _TradingCardsTab({required this.onMapJump});
+
+  final ValueChanged<String>? onMapJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AtlasState>();
+    final completed = state.savePlan.completedCardSets;
+    final cards = state.packIndex.byCategory('trading_card');
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        AtlasCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('SAMMELKARTEN · 18 SETS',
+                        style: TextStyle(color: AtlasColors.muted, fontSize: 11, letterSpacing: 1.1)),
+                  ),
+                  Text('${completed.length} / ${AtlasSavePlan.cardSetCount}',
+                      key: const ValueKey('card-sets-progress'),
+                      style: const TextStyle(color: AtlasColors.accent, fontWeight: FontWeight.w800)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var set = 1; set <= AtlasSavePlan.cardSetCount; set++)
+                    FilterChip(
+                      key: ValueKey('card-set-$set'),
+                      showCheckmark: false,
+                      selected: completed.contains(set),
+                      label: Text('Set ${set.toString().padLeft(2, '0')}'),
+                      onSelected: (_) {
+                        atlasSelectionHaptic();
+                        state.toggleTradingCardSet(set);
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text('Markiere ein Set, sobald alle Karten darin gesammelt sind.',
+                  style: TextStyle(color: AtlasColors.muted, fontSize: 12)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('KARTEN IN INNENRÄUMEN', style: Theme.of(context).textTheme.labelLarge),
+        if (cards.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Text('Noch keine bestätigten Fundorte in diesem Weltpaket.'),
+          ),
+        for (final pin in cards)
+          if (pin.chapterMin <= state.activeChapter)
+            _ChecklistToggleTile(
+              key: ValueKey('trading-card-${pin.id}'),
+              pin: pin,
+              onMapJump: onMapJump,
+            ),
+      ],
+    );
+  }
 }

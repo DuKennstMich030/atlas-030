@@ -7,6 +7,7 @@ import '../providers/streamer_mode_provider.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/character_portrait_painter.dart';
 import '../widgets/common/atlas_artwork_view.dart';
+import '../widgets/companion/companion_widgets.dart';
 import '../widgets/creator/share_card_canvas.dart';
 import '../widgets/map/atlas_vector_painter.dart';
 import '../widgets/vehicle_silhouette_painter.dart';
@@ -25,8 +26,22 @@ class _CodexScreenState extends State<CodexScreen> {
   String? _section;
   String _search = '';
 
+  /// „Jetzt noch holen“ quick filter; only the list below rebuilds.
+  final _nowOnly = ValueNotifier<bool>(false);
+
   @override
-  Widget build(BuildContext context) {
+  void dispose() {
+    _nowOnly.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: _nowOnly,
+        builder: (context, nowOnly, _) => _build(context, nowOnly),
+      );
+
+  Widget _build(BuildContext context, bool nowOnly) {
     final state = context.watch<AtlasState>();
     final streaming = context.watch<StreamerModeProvider>().isStreamerMode;
     final codes = state.codes.where((c) => c.chapterMin <= state.activeChapter);
@@ -37,9 +52,12 @@ class _CodexScreenState extends State<CodexScreen> {
     ];
     final selected = sections.contains(_section) ? _section : null;
     final results = state.searchCatalog(_search);
+    final nowOrNever = state.nowOrNeverPins;
+    final nowIds = {for (final pin in nowOrNever) pin.id};
     final pins = results.visibleEntries.map((e) => e.item).whereType<AtlasPin>()
-        .where((pin) => selected == null || selected == pin.section ||
-            (selected == 'Taktischer Führer' && pin.tip.isNotEmpty))
+        .where((pin) => (!nowOnly || nowIds.contains(pin.id)) &&
+            (selected == null || selected == pin.section ||
+            (selected == 'Taktischer Führer' && pin.tip.isNotEmpty)))
         .toList();
     final matchingCodes = results.visibleEntries.map((e) => e.item).whereType<AtlasCode>();
     return SafeArea(
@@ -108,6 +126,17 @@ class _CodexScreenState extends State<CodexScreen> {
                     ),
                     onChanged: (text) => setState(() => _search = text),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: NowOrNeverPill(
+                        selected: nowOnly,
+                        count: nowOrNever.length,
+                        onChanged: (value) => _nowOnly.value = value,
+                      ),
+                    ),
+                  ),
                   if (_search.isNotEmpty && results.hiddenCount > 0)
                     TextButton(
                       onPressed: () => state.setActiveChapter(5),
@@ -125,7 +154,10 @@ class _CodexScreenState extends State<CodexScreen> {
                               selected: selected == item,
                               label: Text(item ?? 'Alle'),
                               showCheckmark: false,
-                              onSelected: (_) => setState(() => _section = item),
+                              onSelected: (_) {
+                                atlasSelectionHaptic();
+                                setState(() => _section = item);
+                              },
                             ),
                           ),
                       ],
@@ -157,7 +189,9 @@ class _CodexScreenState extends State<CodexScreen> {
                           ? const Icon(Icons.check_circle, color: AtlasColors.accent)
                           : _illustration(pin, index),
                       title: Text(pin.publicTitle),
-                      subtitle: Text('${pin.district} · ${pin.section}${completed ? ' · Entdeckt' : ''}'),
+                      subtitle: Text('${pin.district} · ${pin.section}'
+                          '${pin.missable ? ' · VERPASSBAR' : ''}'
+                          '${completed ? ' · Entdeckt' : ''}'),
                       onTap: () => showPinDetails(context, state, pin, onMapJump: widget.onMapJump),
                     ),
                     if (guide)
@@ -194,14 +228,28 @@ class _CodexScreenState extends State<CodexScreen> {
               );
             },
           ),
-          if (!streaming && (selected == 'Tresor-Codes' || selected == null))
+          if (!streaming && !nowOnly && (selected == 'Tresor-Codes' || selected == null))
             SliverList.list(children: [
               for (final code in matchingCodes)
                 CodeTile(code: code, onMapJump: widget.onMapJump),
             ]),
-          if (pins.isEmpty && (matchingCodes.isEmpty || streaming ||
+          if (pins.isEmpty && (matchingCodes.isEmpty || streaming || nowOnly ||
               (selected != null && selected != 'Tresor-Codes')))
-            const SliverToBoxAdapter(child: Center(child: Text('Keine passenden Einträge.'))),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: Text(
+                    nowOnly
+                        ? 'In diesem Kapitel ist gerade nichts verpassbar offen.'
+                        : selected != null && _isFeatured(selected)
+                            ? 'Noch keine bestätigten Einträge in dieser Kategorie.'
+                            : 'Keine passenden Einträge.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
           SliverPadding(
             padding: EdgeInsets.only(
               bottom: kFloatingNavClearance + MediaQuery.paddingOf(context).bottom,
@@ -213,6 +261,9 @@ class _CodexScreenState extends State<CodexScreen> {
     );
   }
 
+  static bool _isFeatured(String section) =>
+      atlasFeaturedCategoryKeys.map(atlasCategoryLabel).contains(section);
+
   Widget _illustration(AtlasPin pin, int index) {
     final painter = switch (pin.subtype) {
       'character' => CharacterPortraitPainter(
@@ -222,7 +273,7 @@ class _CodexScreenState extends State<CodexScreen> {
         color: AtlasColors.muted),
       _ => null,
     };
-    if (painter == null) return Icon(atlasPinCategoryIcon(pin.category));
+    if (painter == null) return Icon(atlasPinCategoryIcon(pin.taxonomyKey));
     return RepaintBoundary(
       child: AtlasArtworkView(
         assetPath: AppConfig.arsenalArtworkAsset(pin.id),
@@ -234,23 +285,33 @@ class _CodexScreenState extends State<CodexScreen> {
 }
 
 class CodexHero extends StatelessWidget {
-  const CodexHero({super.key, this.asset = AppConfig.heroArtwork});
-  final String asset;
+  const CodexHero({super.key, this.assets = AppConfig.heroArtworkChain});
+
+  /// Artwork candidates, newest first. A missing file falls through to the
+  /// next one and finally to a gradient, so no asset is ever required.
+  final List<String> assets;
+
+  static Widget _gradient(BuildContext context) => const DecoratedBox(
+        key: ValueKey('hero-fallback'),
+        decoration: BoxDecoration(gradient: LinearGradient(
+          colors: [AtlasColors.background, AtlasColors.surfaceRaised],
+        )),
+      );
+
+  Widget _artwork(int index) {
+    if (index >= assets.length) return const Builder(builder: _gradient);
+    return AtlasArtworkView(
+      assetPath: assets[index],
+      cacheWidth: 900,
+      fallbackBuilder: (_) => _artwork(index + 1),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      AtlasArtworkView(
-        assetPath: asset,
-        cacheWidth: 900,
-        fallbackBuilder: (_) => const DecoratedBox(
-          key: ValueKey('hero-fallback'),
-          decoration: BoxDecoration(gradient: LinearGradient(
-            colors: [AtlasColors.background, AtlasColors.surfaceRaised],
-          )),
-        ),
-      ),
+      RepaintBoundary(child: _artwork(0)),
       const DecoratedBox(
         decoration: BoxDecoration(gradient: LinearGradient(
           begin: Alignment.topCenter,

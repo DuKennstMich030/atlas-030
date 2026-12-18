@@ -11,6 +11,7 @@ import '../widgets/creator/streamer_hud_toggle.dart';
 import '../widgets/onboarding/atlas_onboarding_screen.dart';
 import 'atlas_widgets.dart';
 import 'code_list.dart';
+import 'save_manager_screen.dart';
 import 'session_timer_screen.dart';
 import 'world_pack_manager_screen.dart';
 
@@ -82,6 +83,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             title: const Text('Weltpakete'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => WorldPackManagerScreen.open(context),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.save_outlined, color: AtlasColors.accent),
+            title: const Text('Speicherstand-Planer'),
+            subtitle: const Text('15 Slots · Kapitel-Anker bis Vor-Cheat-Stand'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => SaveManagerScreen.open(context),
           ),
           ListTile(
             leading: const Icon(Icons.info_outline),
@@ -255,8 +264,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               const Text('IMPRESSUM', style: _sectionStyle),
               const Text('${AppConfig.appName} · ${AppConfig.creator}\n'
-                  'Betreiber: ${AppConfig.legalContactName}\nAnschrift: ${AppConfig.legalAddress}\n'
                   '${AppConfig.legalImprint}'),
+              if (!context.watch<StreamerModeProvider>().isStreamerMode)
+                const SelectableText('Kontakt: ${AppConfig.legalContactEmail}'),
+              const SizedBox(height: 6),
+              const Text(AppConfig.legalDisclaimer),
               const SizedBox(height: 16),
               const Text('DATENSCHUTZ', style: _sectionStyle),
               const Text(AppConfig.legalPrivacyPolicy),

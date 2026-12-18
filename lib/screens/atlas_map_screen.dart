@@ -7,6 +7,7 @@ import 'package:atlas_030/theme/atlas_theme.dart';
 import 'package:atlas_030/widgets/safe_keypad.dart';
 import 'package:flutter/foundation.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
+import 'package:atlas_030/widgets/companion/companion_widgets.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_hud_toggle.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
@@ -95,7 +96,10 @@ class AtlasMapScreen extends StatelessWidget {
                           showCheckmark: false,
                           selected: state.section == section && state.hiddenCategories.isEmpty,
                           label: Text(section ?? 'Alle'),
-                          onSelected: (_) => state.setSection(section),
+                          onSelected: (_) {
+                            atlasSelectionHaptic();
+                            state.setSection(section);
+                          },
                         ),
                       ),
                   ],
@@ -812,6 +816,14 @@ void showPinDetails(BuildContext context, AtlasState state, AtlasPin pin,
                   onMapJump(item.id);
                 },
                 pin: item,
+                activeShieldChapter: state.activeChapter,
+                interiorSiblings: state.interiorSiblings(item),
+                completedPinIds: completed,
+                onToggleInterior: state.togglePinCompleted,
+                onOpenSibling: (sibling) {
+                  update(() => current = sibling);
+                  state.selectPin(sibling);
+                },
                 spoilerLevel: spoilerLevel,
                 onRevealSpoiler: () =>
                     state.setMapSpoilerLevel(AtlasSpoilerLevel.exact),
@@ -986,7 +998,10 @@ class _MapFilterSheet extends StatelessWidget {
                 ChoiceChip(
                   label: const Text('Alle'),
                   selected: state.hiddenCategories.isEmpty,
-                  onSelected: (_) => state.setCategoryFilter(null),
+                  onSelected: (_) {
+                    atlasSelectionHaptic();
+                    state.setCategoryFilter(null);
+                  },
                 ),
                 for (final category in state.availableCategories)
                   Row(
@@ -1001,17 +1016,27 @@ class _MapFilterSheet extends StatelessWidget {
                               size: 16,
                               color: atlasPinCategoryColor(category),
                             ),
-                            label: Text(atlasPinCategoryLabel(category)),
+                            label: Text(
+                              '${atlasPinCategoryLabel(category)} · '
+                              '${state.packIndex.categoryCount(category)}',
+                            ),
                             selected: state.isCategoryVisible(category),
-                            onSelected: (_) => state.toggleCategoryVisible(category),
+                            onSelected: (_) {
+                              atlasSelectionHaptic();
+                              state.toggleCategoryVisible(category);
+                            },
                           ),
                         ),
                       ),
                       TextButton(
                         key: ValueKey('filter-only-$category'),
-                        onPressed: state.categoryFilter == category
+                        onPressed: state.categoryFilter == category ||
+                                state.packIndex.categoryCount(category) == 0
                             ? null
-                            : () => state.setCategoryFilter(category),
+                            : () {
+                                atlasSelectionHaptic();
+                                state.setCategoryFilter(category);
+                              },
                         child: const Text('Nur'),
                       ),
                     ],
@@ -1028,7 +1053,10 @@ class _MapFilterSheet extends StatelessWidget {
                   ),
                   label: const Text('Nur VERPASSBAR'),
                   selected: state.missableOnly,
-                  onSelected: state.setMissableOnly,
+                  onSelected: (value) {
+                    atlasSelectionHaptic();
+                    state.setMissableOnly(value);
+                  },
                 ),
                 const SizedBox(height: 14),
                 const Text('BEZIRK'),
@@ -1040,13 +1068,19 @@ class _MapFilterSheet extends StatelessWidget {
                     ChoiceChip(
                       label: const Text('Alle'),
                       selected: state.districtFilter == null,
-                      onSelected: (_) => state.setDistrictFilter(null),
+                      onSelected: (_) {
+                        atlasSelectionHaptic();
+                        state.setDistrictFilter(null);
+                      },
                     ),
                     for (final district in state.availableDistricts)
                       ChoiceChip(
                         label: Text(district),
                         selected: state.districtFilter == district,
-                        onSelected: (_) => state.setDistrictFilter(district),
+                        onSelected: (_) {
+                          atlasSelectionHaptic();
+                          state.setDistrictFilter(district);
+                        },
                       ),
                   ],
                 ),
@@ -1061,6 +1095,11 @@ class _SelectedPinCard extends StatelessWidget {
   const _SelectedPinCard({
     this.onMapJump,
     required this.pin,
+    required this.activeShieldChapter,
+    this.interiorSiblings = const [],
+    this.completedPinIds = const {},
+    required this.onToggleInterior,
+    required this.onOpenSibling,
     required this.spoilerLevel,
     required this.onRevealSpoiler,
     required this.isCompleted,
@@ -1078,6 +1117,15 @@ class _SelectedPinCard extends StatelessWidget {
 
   final AtlasPin pin;
   final VoidCallback? onMapJump;
+
+  /// Story-Shield chapter; later reopen chapters stay unnamed.
+  final int activeShieldChapter;
+
+  /// Items of the same interior, including [pin].
+  final List<AtlasPin> interiorSiblings;
+  final Set<String> completedPinIds;
+  final ValueChanged<String> onToggleInterior;
+  final ValueChanged<AtlasPin> onOpenSibling;
   final AtlasSpoilerLevel spoilerLevel;
   final VoidCallback onRevealSpoiler;
   final bool isCompleted;
@@ -1144,6 +1192,20 @@ class _SelectedPinCard extends StatelessWidget {
                   _DetailBadge(label: 'Kap. ${pin.chapterMin}'),
                 ],
               ),
+              AtlasAvailabilityPanel(
+                pin: pin,
+                activeShieldChapter: activeShieldChapter,
+              ),
+              if (interiorSiblings.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                InteriorChecklistCard(
+                  siblings: interiorSiblings,
+                  completedPinIds: completedPinIds,
+                  currentPinId: pin.id,
+                  onToggle: onToggleInterior,
+                  onOpen: onOpenSibling,
+                ),
+              ],
               if (tip.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -1283,18 +1345,37 @@ class _SelectedPinCard extends StatelessWidget {
                   label: const Text('Nächstes Unentdecktes'),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: const ValueKey('pin-share-card'),
-                  onPressed: isCompleted ? onShareSpot : null,
-                  icon: const Icon(Icons.ios_share, size: 18),
-                  label: Text(
-                    isCompleted
-                        ? ShareCardGeneratorSheet.spotEntryLabelDe
-                        : '9:16 Fundort-Card nach dem Fund verfügbar',
-                  ),
-                ),
+              // The share row stays hidden while the place is still open
+              // and slides in once it is marked as discovered.
+              AnimatedSize(
+                key: const ValueKey('pin-share-reveal'),
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: isCompleted
+                    ? RepaintBoundary(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              key: const ValueKey('pin-share-card'),
+                              onPressed: onShareSpot,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AtlasColors.accent,
+                                foregroundColor: AtlasColors.background,
+                              ),
+                              icon: const Icon(Icons.ios_share, size: 18),
+                              label: const Text(
+                                ShareCardGeneratorSheet.spotEntryLabelDe,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
               ),
             ],
           ),

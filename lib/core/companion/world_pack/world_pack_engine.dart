@@ -72,15 +72,23 @@ class WorldPackEngine {
   /// The world that replaces a deleted active pack.
   String get fallbackPackId => _bundled.keys.firstOrNull ?? AppConfig.builtinPackId;
 
+  static const updateNoticeDe =
+      'Neue Paketversion installiert – dein Fortschritt bleibt erhalten.';
+
   Future<WorldPackValidationResult> installPack(Object? source) async {
     final result = _validator.validate(source);
     final pack = result.pack;
     if (pack == null) return result;
+    final previous = _packs[pack.packId];
     final packs = {..._installed, pack.packId: pack};
     if (!_storage.canWrite || !await _writePacks(packs)) {
       return WorldPackValidationResult(
         errors: ['Das Weltpaket konnte nicht gespeichert werden.'],
       );
+    }
+    // Progress is keyed by pin ID and never rewritten by an update.
+    if (previous != null && previous.revision != pack.revision) {
+      return result.withWarning(updateNoticeDe);
     }
     return result;
   }
@@ -111,14 +119,15 @@ class WorldPackEngine {
     final pack = activeCustomPack;
     final ids = pinIds.toSet();
     if (ids.any((pin) => pin.trim().isEmpty)) return false;
+    final key = AppConfig.packProgressKey(pack?.packId ?? AppConfig.builtinPackId);
     if (pack != null) {
       final valid = pack.pins.map((pin) => pin.id).toSet();
       if (!valid.containsAll(ids)) return false;
+      // Keep finds of pins a later pack revision dropped, so an update or a
+      // rollback never silently erases progress.
+      ids.addAll(_storage.readIds(key).where((id) => !valid.contains(id)));
     }
-    return _preferences.setStringList(
-      AppConfig.packProgressKey(pack?.packId ?? AppConfig.builtinPackId),
-      ids.toList()..sort(),
-    );
+    return _preferences.setStringList(key, ids.toList()..sort());
   }
 
   Future<bool> deletePack(String packId) async {
@@ -146,6 +155,7 @@ class WorldPackEngine {
     }
     if (!await _preferences.remove(AppConfig.packRouteKey(packId))) return false;
     if (!await _preferences.remove(AppConfig.notesKey(packId))) return false;
+    if (!await _preferences.remove(AppConfig.savePlanKey(packId))) return false;
     return _preferences.remove(AppConfig.packProgressKey(packId));
   }
 

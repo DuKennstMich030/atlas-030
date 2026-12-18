@@ -84,6 +84,7 @@ class AtlasSearchEngine {
             pin.category,
             pin.categoryLabel,
             pin.subtype,
+            ...pin.searchAliases,
             atlasMaskSecretCodes(pin.tip, safeCode: pin.safeCode),
             atlasMaskSecretCodes(pin.reward, safeCode: pin.safeCode),
             if (pin.missable) 'missable optional missbar verpassbar',
@@ -101,6 +102,7 @@ class AtlasSearchEngine {
             code.title,
             code.district,
             code.hint,
+            ...code.searchAliases,
             'code kode',
           ]),
           item: code,
@@ -330,9 +332,9 @@ class AtlasSearchEngine {
     var hiddenCount = 0;
 
     for (final pin in pins) {
-      if ((categoryFilter.isNotEmpty &&
-              _normalize(pin.category) != categoryFilter) ||
-          excluded.contains(_normalize(pin.category)) ||
+      final key = _normalize(pin.taxonomyKey);
+      if ((categoryFilter.isNotEmpty && key != categoryFilter) ||
+          excluded.contains(key) ||
           (missableOnly && !pin.missable)) {
         continue;
       }
@@ -347,6 +349,7 @@ class AtlasSearchEngine {
         pin.category,
         pin.categoryLabel,
         pin.subtype,
+        ...pin.searchAliases,
         atlasMaskSecretCodes(pin.tip, safeCode: pin.safeCode),
         atlasMaskSecretCodes(pin.reward, safeCode: pin.safeCode),
         if (pin.missable) 'missable optional missbar verpassbar',
