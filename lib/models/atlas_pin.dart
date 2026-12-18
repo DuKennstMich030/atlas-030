@@ -18,7 +18,7 @@ class AtlasPin {
     this.reward = '',
     this.spoilerHint = '',
     this.safeCode = '',
-    AtlasAvailabilityType? availabilityType,
+    this._availabilityType,
     this.lockTrigger,
     this.interiorGroupId,
     this.reopensInChapter,
@@ -28,7 +28,7 @@ class AtlasPin {
     this.searchAliases = const [],
     this.coordLocked = false,
     this.verified = true,
-  }) : _availabilityType = availabilityType;
+  });
 
   final String id;
   final String title;

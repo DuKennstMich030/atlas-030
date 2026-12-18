@@ -8,20 +8,15 @@ import '../../../models/atlas_taxonomy.dart';
 class AtlasPackIndex {
   AtlasPackIndex._({
     required this.pins,
-    required Map<String, AtlasPin> byId,
-    required Map<String, List<AtlasPin>> byInteriorGroup,
-    required Map<AtlasAvailabilityType, List<AtlasPin>> byAvailability,
-    required Map<String, List<AtlasPin>> byAlias,
-    required Map<String, List<AtlasPin>> byCategory,
-    required Map<String, List<AtlasCode>> codesByInteriorGroup,
+    required this._byId,
+    required this._byInteriorGroup,
+    required this._byAvailability,
+    required this._byAlias,
+    required this._byCategory,
+    required this._codesByInteriorGroup,
     required this.categories,
     required this.completionPinIds,
-  })  : _byId = byId,
-        _byInteriorGroup = byInteriorGroup,
-        _byAvailability = byAvailability,
-        _byAlias = byAlias,
-        _byCategory = byCategory,
-        _codesByInteriorGroup = codesByInteriorGroup;
+  });
 
   static final empty = AtlasPackIndexer.build(const [], const []);
 

@@ -62,17 +62,15 @@ class AtlasState extends ChangeNotifier {
   AtlasState({
     AtlasRepository? repository,
     Future<SharedPreferences> Function()? preferencesLoader,
-    AtlasSearchEngine searchEngine = const AtlasSearchEngine(),
+    this._searchEngine = const AtlasSearchEngine(),
     MapImageStore? mapImages,
     int Function()? clock,
-    TrophyEvaluator trophyEvaluator = const TrophyEvaluator(),
+    this._trophyEvaluator = const TrophyEvaluator(),
   })  : _repository = repository ?? AtlasRepository(),
         _preferencesLoader =
             preferencesLoader ?? SharedPreferences.getInstance,
-        _searchEngine = searchEngine,
         _mapImages = mapImages ?? MapImageStore(),
-        _clock = clock ?? _systemClock,
-        _trophyEvaluator = trophyEvaluator;
+        _clock = clock ?? _systemClock;
 
   final AtlasRepository _repository;
   final Future<SharedPreferences> Function() _preferencesLoader;
