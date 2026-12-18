@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One category of the unified taxonomy shared by map, filter drawer,
 /// checklist and codex.

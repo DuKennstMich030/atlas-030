@@ -1,7 +1,7 @@
 import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/models/atlas_safehouse.dart';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'map_geometry.dart';
 

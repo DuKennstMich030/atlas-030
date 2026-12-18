@@ -10,7 +10,7 @@ import 'package:atlas_030/services/platform_bridge_service.dart';
 import 'package:atlas_030/widgets/creator/share_card_canvas.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_crop_overlay.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class VehicleSilhouettePainter extends CustomPainter {
   const VehicleSilhouettePainter({required this.kind, required this.color});

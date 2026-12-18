@@ -7,14 +7,13 @@ import 'package:atlas_030/core/companion/trophies/atlas_audio_hook.dart';
 import 'package:atlas_030/core/companion/trophies/trophy_models.dart';
 import 'package:atlas_030/core/companion/trophies/trophy_notification_queue.dart';
 import 'package:atlas_030/main.dart';
-import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
 import 'package:atlas_030/widgets/daily_hunt/daily_hunt_hud_card.dart';
 import 'package:atlas_030/widgets/trophies/trophy_banner_overlay.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -23,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _fallbackKey = ValueKey('artwork-fallback');
 final _now = DateTime.utc(2026, 12, 16, 12).millisecondsSinceEpoch;
 const _bannerKey = TrophyBannerOverlay.bannerKey;
+late String _worldPackJson;
 
 Widget _fallback(BuildContext context) =>
     const ColoredBox(key: _fallbackKey, color: Color(0xFF123456));
@@ -35,6 +35,9 @@ TrophyUnlockEvent _eventOf(TrophyRarity rarity) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    _worldPackJson = await rootBundle.loadString(AppConfig.bundledWorldPackAssets.single);
+  });
 
   group('AtlasArtworkView', () {
     testWidgets('renders the fallback for a missing webp without errors',
@@ -320,6 +323,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       final state = await _loadState();
+      addTearDown(state.dispose);
       await tester.pumpWidget(
         ChangeNotifierProvider<AtlasState>.value(
           value: state,
@@ -346,6 +350,7 @@ void main() {
       );
 
       final hunt = state.dailyHuntState;
+      expect(hunt.tasks, hasLength(3));
       expect(find.text('TÄGLICHE JAGD'), findsOneWidget);
       expect(find.text('0 / 3'), findsOneWidget);
       expect(find.text('0T Serie'), findsOneWidget);
@@ -353,6 +358,10 @@ void main() {
       for (final task in hunt.tasks) {
         final tile = find.byKey(ValueKey('daily-hunt-task-${task.id}'));
         expect(tile, findsOneWidget);
+        expect(
+          find.descendant(of: tile, matching: find.byTooltip(task.descriptionDe)),
+          findsOneWidget,
+        );
         expect(
           find.descendant(of: tile, matching: find.text('+${task.xpReward} XP')),
           findsOneWidget,
@@ -376,6 +385,7 @@ void main() {
       await tester.pump();
 
       expect(state.explorerXp, greaterThan(xpBefore));
+      expect(_taskOf(state.dailyHuntState, explore.type).currentValue, 1);
       expect(
         find.descendant(
           of: exploreTile,
@@ -390,7 +400,7 @@ void main() {
       expect(hudRect.right, lessThanOrEqualTo(360));
       expect(tester.takeException(), isNull);
       await state.flushPendingSaves();
-    });
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     testWidgets('HUD shows the clock anomaly notice and keeps the watermark',
         (tester) async {
@@ -540,9 +550,7 @@ void main() {
 }
 
 AtlasState _newState() => AtlasState(
-      repository: AtlasRepository(
-        loadAsset: (path) => rootBundle.loadString(path, cache: false),
-      ),
+      repository: AtlasRepository(loadAsset: (_) async => _worldPackJson),
       clock: () => _now,
     );
 

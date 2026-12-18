@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/models/atlas_safehouse.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../config/app_config.dart';
 import '../../models/atlas_spoiler.dart';

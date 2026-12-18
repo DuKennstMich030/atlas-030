@@ -102,7 +102,7 @@ class AtlasCatalog {
     required List<AtlasTrophy> trophies,
     required List<AtlasCollectibleSet> collectibleSets,
     required List<AtlasWildlife> wildlife,
-    required AtlasGuideCatalog guide,
+    required this.guide,
   })  : chapters = List.unmodifiable(chapters),
         pins = List.unmodifiable(pins),
         codes = List.unmodifiable(codes),
@@ -114,8 +114,7 @@ class AtlasCatalog {
         worldEntries = List.unmodifiable(worldEntries),
         trophies = List.unmodifiable(trophies),
         collectibleSets = List.unmodifiable(collectibleSets),
-        wildlife = List.unmodifiable(wildlife),
-        guide = guide;
+        wildlife = List.unmodifiable(wildlife);
 
   final List<AtlasChapter> chapters;
   final List<AtlasPin> pins;
