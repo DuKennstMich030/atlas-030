@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _fallbackKey = ValueKey('artwork-fallback');
 final _now = DateTime.utc(2026, 12, 16, 12).millisecondsSinceEpoch;
 const _bannerKey = TrophyBannerOverlay.bannerKey;
+late String _worldPackJson;
 
 Widget _fallback(BuildContext context) =>
     const ColoredBox(key: _fallbackKey, color: Color(0xFF123456));
@@ -34,6 +35,9 @@ TrophyUnlockEvent _eventOf(TrophyRarity rarity) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    _worldPackJson = await rootBundle.loadString(AppConfig.bundledWorldPackAssets.single);
+  });
 
   group('AtlasArtworkView', () {
     testWidgets('renders the fallback for a missing webp without errors',
@@ -318,7 +322,7 @@ void main() {
       tester.view.physicalSize = const Size(360, 780);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final state = (await tester.runAsync(_loadState))!;
+      final state = await _loadState();
       addTearDown(state.dispose);
       await tester.pumpWidget(
         ChangeNotifierProvider<AtlasState>.value(
@@ -392,7 +396,7 @@ void main() {
       expect(hudRect.left, greaterThanOrEqualTo(0));
       expect(hudRect.right, lessThanOrEqualTo(360));
       expect(tester.takeException(), isNull);
-      await tester.runAsync(state.flushPendingSaves);
+      await state.flushPendingSaves();
     }, timeout: const Timeout(Duration(seconds: 30)));
 
     testWidgets('HUD shows the clock anomaly notice and keeps the watermark',
@@ -543,9 +547,7 @@ void main() {
 }
 
 AtlasState _newState() => AtlasState(
-      repository: AtlasRepository(
-        loadAsset: (path) => rootBundle.loadString(path, cache: false),
-      ),
+      repository: AtlasRepository(loadAsset: (_) async => _worldPackJson),
       clock: () => _now,
     );
 

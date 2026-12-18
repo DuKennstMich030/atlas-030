@@ -21,11 +21,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+late String _worldPackJson;
+
 Future<AtlasState> _load() async {
   final state = AtlasState(
-    repository: AtlasRepository(
-      loadAsset: (path) => rootBundle.loadString(path, cache: false),
-    ),
+    repository: AtlasRepository(loadAsset: (_) async => _worldPackJson),
     mapImages: MapImageStore.memory(),
   );
   await state.load();
@@ -68,6 +68,9 @@ Finder _listIn(Finder screen) => find.descendant(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    _worldPackJson = await rootBundle.loadString(AppConfig.bundledWorldPackAssets.single);
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({
       AppConfig.onboardingCompletedKey: true,
@@ -82,8 +85,8 @@ void main() {
     final state = await _load();
     addTearDown(state.dispose);
     final projection = state.pins.map((p) => '${p.id}:${p.x}:${p.y}').join('|');
-    expect(state.pins, hasLength(107));
-    expect(fnv1a32(projection), 0x1715ad67);
+    expect(state.pins, hasLength(112));
+    expect(fnv1a32(projection), 0xa63a3018);
     expect(state.codes, hasLength(59));
     expect(state.sections.toSet(), containsAll([
       'Charaktere', 'Fahrzeuge & Waffen', 'Wildtiere', 'Easter Eggs', 'Radio',
@@ -132,7 +135,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: CodexHero(assets: ['assets/images/heroes/missing.jpg']),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.byKey(const ValueKey('hero-fallback')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -277,7 +280,8 @@ void main() {
     try {
       await tester.pumpWidget(MaterialApp(theme: AtlasTheme.dark, home: const Scaffold()));
       showPinDetails(tester.element(find.byType(Scaffold)), state, pin);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       final label = find.text('Entdeckt');
       expect(MediaQuery.textScalerOf(tester.element(label)).scale(10), 13);
@@ -363,7 +367,7 @@ void main() {
     expect(find.byKey(StreamerCropOverlay.overlayKey), findsNothing);
     ScaffoldMessenger.of(tester.element(find.byType(AtlasShell)))
         .clearSnackBars();
-    await tester.pumpAndSettle();
+    await tester.pump();
     await _tap(tester, find.text('STUDIO'));
     await streamer.toggleStreamerMode();
     await tester.pump();

@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _id = 'lagoon_030';
 const _importLabel = 'JSON-Weltpaket importieren';
+late String _worldPackJson;
 const _pin = {
   'id': 'p01',
   'title': 'Lagunensteg',
@@ -50,9 +51,7 @@ String _pack({
 Future<AtlasState> _load() async {
   final state = AtlasState(
     mapImages: MapImageStore.memory(),
-    repository: AtlasRepository(
-      loadAsset: (path) => rootBundle.loadString(path, cache: false),
-    ),
+    repository: AtlasRepository(loadAsset: (_) async => _worldPackJson),
   );
   await state.load();
   expect(state.error, isNull);
@@ -90,6 +89,10 @@ void _mockMissingPicker(WidgetTester tester) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    _worldPackJson = await rootBundle.loadString(AppConfig.bundledWorldPackAssets.single);
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({
       'atlas_onboarding_completed': true,
@@ -103,7 +106,7 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    final state = (await tester.runAsync(_load))!;
+    final state = await _load();
     addTearDown(state.dispose);
     expect(state.activePackId, 'leonida_vice_city_v1');
     expect(state.availableDistricts, [
@@ -165,7 +168,7 @@ void main() {
 
     await _tap(tester, find.byKey(const ValueKey('map-spoiler-toggle')));
     expect(state.mapSpoilerLevel, AtlasSpoilerLevel.searchCircle);
-    await tester.runAsync(state.flushPendingSaves);
+    await state.flushPendingSaves();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt(AppConfig.mapSpoilerLevelPreferenceKey), 0);
 
@@ -189,7 +192,7 @@ void main() {
     expect(state.hiddenCategories, isEmpty);
     expect(state.missableOnly, isFalse);
     expect(tester.takeException(), isNull);
-    await tester.runAsync(state.flushPendingSaves);
+    await state.flushPendingSaves();
   }, timeout: const Timeout(Duration(seconds: 30)));
 
   testWidgets('Pin Sheet redacts future chapters and reveals sharing after discovery',
@@ -263,7 +266,7 @@ void main() {
     expect(knownChapter, findsOneWidget);
     expect(futureChapter, findsNothing);
     expect(legacyCopy, findsNothing);
-    await tester.runAsync(state.flushPendingSaves);
+    await state.flushPendingSaves();
   }, timeout: const Timeout(Duration(seconds: 30)));
 
   testWidgets('welcome persists once and can be reviewed from settings', (tester) async {
