@@ -33,6 +33,39 @@ class AtlasPin {
 
   String get categoryLabel => atlasPinCategoryLabel(category);
 
+  // v1 packs may encode a more specific type in the reward prefix.
+  String get subtype {
+    final prefix = reward.split(RegExp(r'\s+[·/]')).first.trim().toLowerCase();
+    return switch (prefix) {
+      'fahrzeug' => 'vehicle',
+      'waffe' => 'weapon',
+      'charakter' => 'character',
+      'fraktion' => 'faction',
+      'geheimnis' || 'easter egg' => 'secret',
+      'tierwelt' => 'wildlife',
+      'radio' => 'radio',
+      'fremde & freaks' => 'stranger',
+      _ => category.toLowerCase(),
+    };
+  }
+
+  String get section => switch (subtype) {
+        'landmark' => 'Bezirke & Hotspots',
+        'safe' => 'Tresore',
+        'stash' || 'safehouse' => 'Unterschlüpfe',
+        'vehicle' || 'weapon' => 'Fahrzeuge & Waffen',
+        'character' => 'Charaktere',
+        'faction' => 'Fraktionen',
+        'stranger' || 'strangers' => 'Fremde & Freaks',
+        'secret' || 'easter_egg' => 'Easter Eggs',
+        'wildlife' => 'Wildtiere',
+        'radio' => 'Radio',
+        'shop' || 'business' || 'property' => 'Läden & Immobilien',
+        'collectible' => 'Sammelobjekte',
+        'intel' => 'Hinweise',
+        _ => categoryLabel,
+      };
+
   factory AtlasPin.fromJson(Map<String, Object?> json) => AtlasPin(
         id: _string(json, 'id'),
         title: _string(json, 'title'),

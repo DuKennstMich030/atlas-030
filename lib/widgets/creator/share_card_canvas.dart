@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/companion/sharing/share_card_models.dart';
+import '../../config/app_config.dart';
+import '../../theme/atlas_theme.dart';
 
 /// Geometry of the 360 × 640 dp card, exported at 3× as 1080 × 1920 px.
 ///
@@ -22,11 +24,11 @@ abstract final class ShareCardLayout {
   static const contentBand = Rect.fromLTRB(0, 78, 360, 516);
 }
 
-const _ink = Color(0xFFF5F8FF);
-const _muted = Color(0xFFA9B6C6);
-const _night = Color(0xFF050914);
-const _violet = Color(0xFF9D4EDD);
-const _amber = Color(0xFFFFB74D);
+const _ink = AtlasColors.text;
+const _muted = AtlasColors.muted;
+const _night = AtlasColors.background;
+const _violet = AtlasColors.surfaceRaised;
+const _amber = AtlasColors.accent;
 
 /// The exported 9:16 card. Always lays out at [ShareCardLayout.canvasSize];
 /// previews scale it with a `FittedBox`.
@@ -90,7 +92,7 @@ class ShareCardCanvas extends StatelessWidget {
                 _zone(
                   ShareCardLayout.footer,
                   footerZoneKey,
-                  _Footer(accent: data.themeAccentColor),
+                  _Footer(accent: data.themeAccentColor, masked: data.masked),
                 ),
               ],
             ),
@@ -200,7 +202,7 @@ class _ShareCardHeader extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               _FitText(
-                'INOFFIZIELLER KÜSTEN-ATLAS',
+                'INTERAKTIVER BEGLEITER',
                 style: TextStyle(
                   color: accent,
                   fontSize: 7.5,
@@ -637,8 +639,9 @@ class _StreakMeter extends StatelessWidget {
 }
 
 class _Footer extends StatelessWidget {
-  const _Footer({required this.accent});
+  const _Footer({required this.accent, required this.masked});
 
+  final bool masked;
   final Color accent;
 
   @override
@@ -665,7 +668,7 @@ class _Footer extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  'ATLAS 030 · Offline Tactical Companion',
+                  masked ? AppConfig.appName : AppConfig.creator,
                   maxLines: 1,
                   softWrap: false,
                   style: TextStyle(

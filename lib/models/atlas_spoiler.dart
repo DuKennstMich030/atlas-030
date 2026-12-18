@@ -26,26 +26,39 @@ enum AtlasSpoilerLevel {
 /// Normalized radius of the search circle that replaces a shielded pin.
 const atlasSearchCircleRadius = .035;
 
-// Numeric codes introduced by a colon ("Safe: 2975") or the word "Code".
-final _labelledCode = RegExp(
-  r'(\bcode\s*:|:\s*|\bcode\s+)(\s*)(\d{3,8})\b',
+// Require a label or a list of alternatives, not just any colon in prose.
+final _secret = RegExp(
+  r'(\b(?:code(?:-pool)?|zugangscode|safe|tür|garage|keypad|luke|pin|tresor|shipping facility|yard|casa guardia)(?:\s*:\s*|\s+))'
+  r'(\d{3,8}(?:\s*(?:,|\boder\b)\s*\d{3,8})*)\b(?![.,/-]\d|\s*[$€%])'
+  r'|(?<![\d./$€-])\b(\d{4}(?:,\s*\d{4})*\s+oder\s+\d{4})\b(?![.,/-]\d|\s*[$€%])',
+  caseSensitive: false,
+);
+final _digits = RegExp(r'\d+');
+final _password = RegExp(
+  r'''(\b(?:laptop|passwort)\s*(?::\s*|\(\s*)['"]?)([^'",;().!\n]+)|\bMuffins Queen15\b''',
   caseSensitive: false,
 );
 
 List<String> atlasExtractSecretCodes(String text) => [
-      for (final match in _labelledCode.allMatches(text)) match.group(3)!,
+      for (final match in _secret.allMatches(text))
+        for (final number in _digits.allMatches(match[2] ?? match[3]!))
+          number[0]!,
     ];
 
 /// Replaces every code in [text] with bullets of the same length.
 String atlasMaskSecretCodes(String text, {String safeCode = ''}) {
   var masked = text.replaceAllMapped(
-    _labelledCode,
-    (match) => '${match.group(1)}${match.group(2)}${'•' * match.group(3)!.length}',
+    _secret,
+    (match) => match[0]!.replaceAllMapped(_digits, (m) => '•' * m[0]!.length),
+  ).replaceAllMapped(
+    _password,
+    (match) => '${match[1] ?? ''}${'•' * (match[2] ?? match[0]!).trimRight().length}'
+        '${match[0]!.endsWith(' ') ? ' ' : ''}',
   );
   final code = safeCode.trim();
   if (code.isNotEmpty) {
     masked = masked.replaceAll(
-      RegExp(RegExp.escape(code)),
+      RegExp('(?<![\\w./€\\\$-])${RegExp.escape(code)}(?!\\w|[.,/-]\\d|\\s*[€\\\$%])'),
       '•' * code.length,
     );
   }
@@ -53,6 +66,8 @@ String atlasMaskSecretCodes(String text, {String safeCode = ''}) {
 }
 
 extension AtlasPinSpoiler on AtlasPin {
+  String get publicTitle => atlasMaskSecretCodes(title, safeCode: safeCode);
+
   /// Landmarks are public knowledge; everything else can be shielded.
   bool get isSpoilerSensitive => category != 'landmark';
 

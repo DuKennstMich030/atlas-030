@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
+import '../theme/atlas_theme.dart';
 import '../services/schema_migration_service.dart';
 
 /// Streamer-Clean-HUD: masks private player details and boosts HUD contrast
@@ -15,12 +17,12 @@ class StreamerModeProvider extends ChangeNotifier {
       : _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance;
 
   static const maskedPlayerName = 'ATLAS AGENT';
-  static const fallbackPlayerName = 'Küsten-Scout';
+  static const fallbackPlayerName = 'Scout';
   static const hiddenNoticeDe = 'Durch Streamer-Modus ausgeblendet';
   static const toggleTooltipDe = 'Streamer-Clean-HUD';
 
   /// Near-opaque HUD fill that survives compressed 1080p streams.
-  static const hudPanelFill = Color(0xF5060A14);
+  static const hudPanelFill = AtlasColors.panel;
 
   /// Coordinate and distance readouts grow by this factor while streaming.
   static const readoutScale = 1.15;
@@ -46,7 +48,7 @@ class StreamerModeProvider extends ChangeNotifier {
   }) =>
       Provider.of<StreamerModeProvider?>(context, listen: listen);
 
-  /// Trimmed player name, `Küsten-Scout` when empty, or `ATLAS AGENT` when
+  /// Trimmed player name, `Scout` when empty, or `ATLAS AGENT` when
   /// [masked].
   static String resolvePlayerName(String rawName, {bool masked = false}) {
     if (masked) return maskedPlayerName;
@@ -94,7 +96,7 @@ class StreamerModeProvider extends ChangeNotifier {
 
   Future<void> _update({bool? streamer, bool? guides}) {
     if (_isDisposed) return _saveQueue;
-    unawaited(HapticFeedback.selectionClick());
+    if (!kIsWeb) unawaited(HapticFeedback.selectionClick());
     _revision++;
     _isStreamerMode = streamer ?? _isStreamerMode;
     _showNineSixteenGuides = guides ?? _showNineSixteenGuides;

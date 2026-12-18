@@ -70,9 +70,7 @@ class WorldPackEngine {
   String get activePackId => activeCustomPack?.packId ?? AppConfig.builtinPackId;
 
   /// The world that replaces a deleted active pack.
-  String get fallbackPackId => isBundled(AppConfig.defaultWorldPackId)
-      ? AppConfig.defaultWorldPackId
-      : AppConfig.builtinPackId;
+  String get fallbackPackId => _bundled.keys.firstOrNull ?? AppConfig.builtinPackId;
 
   Future<WorldPackValidationResult> installPack(Object? source) async {
     final result = _validator.validate(source);
@@ -147,6 +145,7 @@ class WorldPackEngine {
       }
     }
     if (!await _preferences.remove(AppConfig.packRouteKey(packId))) return false;
+    if (!await _preferences.remove(AppConfig.notesKey(packId))) return false;
     return _preferences.remove(AppConfig.packProgressKey(packId));
   }
 

@@ -7,7 +7,6 @@ import 'package:atlas_030/main.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/providers/streamer_mode_provider.dart';
 import 'package:atlas_030/screens/atlas_map_screen.dart';
-import 'package:atlas_030/screens/home_launcher_screen.dart';
 import 'package:atlas_030/screens/world_pack_manager_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/map_image_store.dart';
@@ -92,8 +91,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'atlas_onboarding_completed': true,
       AppConfig.movingScenesPreferenceKey: false,
-      AppConfig.activePackPreferenceKey: AppConfig.builtinPackId,
-    });
+      });
   });
 
   testWidgets('Leonida starts as default with GTA map focus, shield and filters',
@@ -105,7 +103,7 @@ void main() {
     });
     final state = await _load();
     addTearDown(state.dispose);
-    expect(state.activePackId, AppConfig.defaultWorldPackId);
+    expect(state.activePackId, 'leonida_vice_city_v1');
     expect(state.availableDistricts, [
       'Ambrosia', 'Grassrivers', 'Leonida Keys',
       'Mount Kalaga', 'Port Gellhorn', 'Vice City',
@@ -200,28 +198,20 @@ void main() {
     await tester.pumpWidget(AtlasApp(state: state));
     expect(find.byType(AtlasOnboardingScreen), findsOneWidget);
     expect(find.textContaining('inoffizielle Begleit-App'), findsOneWidget);
-    expect(find.byType(HomeLauncherScreen), findsNothing);
+    expect(find.byType(AtlasShell), findsNothing);
     await _tap(tester, find.text('Verstanden & ATLAS 030 starten'));
     expect(prefs.getBool('atlas_onboarding_completed'), isTrue);
-    expect(find.byType(HomeLauncherScreen), findsOneWidget);
+    expect(find.byType(AtlasShell), findsOneWidget);
     await state.flushPendingSaves();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(AtlasApp(state: await _load()));
     expect(find.byType(AtlasOnboardingScreen), findsNothing);
-    await _tap(tester, find.byTooltip('Einstellungen'));
+    await _tap(tester, find.text('STUDIO'));
     final review = find.text('Willkommen & Hinweise');
-    await tester.scrollUntilVisible(
-      review,
-      200,
-      scrollable: find.ancestor(
-        of: find.text('EINSTELLUNGEN'),
-        matching: find.byType(Scrollable),
-      ),
-    );
     await _tap(tester, review);
     expect(find.byType(AtlasOnboardingScreen), findsOneWidget);
     await _tap(tester, find.text('Zurück'));
-    expect(find.byType(HomeLauncherScreen), findsOneWidget);
+    expect(find.byType(AtlasShell), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -240,24 +230,26 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     final state = await _load();
     addTearDown(state.dispose);
-    state.togglePinCompleted('p01');
-    state.addRoutePin('p02');
+    final defaultPack = state.activePackId;
+    final first = state.pins.first;
+    final second = state.pins[1];
+    state.togglePinCompleted(first.id);
+    state.addRoutePin(second.id);
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: state,
       child: MaterialApp(theme: AtlasTheme.dark, home: const WorldPackManagerScreen()),
     ));
-    expect(find.byKey(const ValueKey('builtin_atlas_030')), findsOneWidget);
-    expect(find.text('Standard-Atlas'), findsOneWidget);
-    final bundled = find.byKey(const ValueKey(AppConfig.defaultWorldPackId));
+    expect(find.text(state.worldSubtitle), findsOneWidget);
+    final bundled = find.byKey(const ValueKey('leonida_vice_city_v1'));
     expect(
       find.descendant(of: bundled, matching: find.text('Mitgeliefert')),
       findsOneWidget,
     );
     expect(find.text('Löschen'), findsNothing);
-    expect(await state.deleteWorldPack(AppConfig.defaultWorldPackId), isFalse);
+    expect(await state.deleteWorldPack('leonida_vice_city_v1'), isFalse);
     expect(await state.deleteWorldPack(AppConfig.builtinPackId), isFalse);
     const validator = WorldPackValidator();
-    expect(validator.validate(state.exportWorldPackJson(AppConfig.builtinPackId)).isValid, isTrue);
+    expect(validator.validate(state.exportWorldPackJson(defaultPack)).isValid, isTrue);
 
     await _tap(tester, find.text(_importLabel));
     await _tap(tester, find.text('JSON-Datei wählen'));
@@ -271,7 +263,7 @@ void main() {
     await _tap(tester, find.text('Importieren'));
     expect(find.textContaining('keinen gültigen Ort'), findsOneWidget);
     expect(find.textContaining('Übersprungene Orte: 1'), findsOneWidget);
-    expect(state.installedWorldPacks, hasLength(2));
+    expect(state.installedWorldPacks, hasLength(1));
 
     clipboard = _pack(pins: [_pin, outside]);
     await _tap(tester, find.text('Aus Zwischenablage einfügen'));
@@ -299,13 +291,13 @@ void main() {
     state.setQuery('Lagunenfach');
     expect(state.allSearchResults.single.kind, 'code');
     state.togglePinCompleted('p01');
-    await _tap(tester, activate(AppConfig.builtinPackId));
-    expect(state.activePackId, AppConfig.builtinPackId);
+    await _tap(tester, activate(defaultPack));
+    expect(state.activePackId, defaultPack);
     expect(state.query, isEmpty);
-    expect(state.completedPinIds, {'p01'});
-    expect(state.routePinIds, ['p02']);
-    expect(state.pins.first.title, 'Laternenpier');
-    state.togglePinCompleted('p01');
+    expect(state.completedPinIds, {first.id});
+    expect(state.routePinIds, [second.id]);
+    expect(state.pins.first.title, first.title);
+    state.togglePinCompleted(first.id);
     await _tap(tester, activate(_id));
     expect(state.completedPinIds, {'p01'});
 
@@ -325,7 +317,7 @@ void main() {
     expect(state.activePackId, _id);
     await _tap(tester, find.widgetWithText(FilledButton, 'Löschen'));
     // Deleting the active pack falls back to the bundled default world.
-    expect(state.activePackId, AppConfig.defaultWorldPackId);
+    expect(state.activePackId, 'leonida_vice_city_v1');
     expect(state.completedPinIds, isEmpty);
     expect(custom, findsNothing);
     await state.flushPendingSaves();
@@ -341,8 +333,7 @@ void main() {
     await state.importWorldPackJson(_pack());
     final streamer = StreamerModeProvider();
     await tester.pumpWidget(AtlasApp(state: state, streamerMode: streamer));
-    await tester.drag(find.byType(PageView), const Offset(-350, 0));
-    await tester.pumpAndSettle();
+    await _tap(tester, find.text('STUDIO'));
     await _tap(tester, find.text('Weltpakete'));
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
@@ -371,7 +362,7 @@ void main() {
     }
     expect(find.textContaining('DuKennstMich030'), findsNothing);
     await _tap(tester, find.byTooltip('Zurück'));
-    expect(find.byType(HomeLauncherScreen), findsOneWidget);
+    expect(find.byType(AtlasShell), findsOneWidget);
     expect(tester.takeException(), isNull);
     await state.flushPendingSaves();
   });
@@ -388,7 +379,7 @@ void main() {
       '+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     );
     await state.setCustomMapImage(_id, bytes);
-    await state.switchWorldPack(AppConfig.builtinPackId);
+    await state.switchWorldPack('leonida_vice_city_v1');
     expect(state.activeCustomMapImageBytes, isNull);
     await state.switchWorldPack(_id);
     expect(state.activeCustomMapImageBytes, orderedEquals(bytes));

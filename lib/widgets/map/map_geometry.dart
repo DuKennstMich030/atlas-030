@@ -9,15 +9,9 @@ import '../../models/atlas_spoiler.dart';
 
 enum AtlasMapPointKind { pin, safehouse }
 
-/// The six real regions of the bundled HD map, anchored on the artwork.
-const atlasRegionAnchors = <String, Offset>{
-  'VICE CITY': Offset(.765, .40),
-  'AMBROSIA': Offset(.535, .30),
-  'PORT GELLHORN': Offset(.215, .37),
-  'MOUNT KALAGA': Offset(.30, .145),
-  'GRASSRIVERS': Offset(.42, .665),
-  'LEONIDA KEYS': Offset(.35, .865),
-};
+Offset districtCenter(List<AtlasPin> pins) =>
+    pins.fold(Offset.zero, (sum, pin) => sum + Offset(pin.x, pin.y)) /
+    pins.length.toDouble();
 
 /// Region names are an overview aid: fully visible up to 1.6×, faded out
 /// by 2.0×.
@@ -209,7 +203,7 @@ AtlasMapPoint projectAtlasPin(
   final position = isShielded ? pin.searchCircleCenter : Offset(pin.x, pin.y);
   return AtlasMapPoint(
     id: pin.id,
-    label: pin.title,
+    label: pin.publicTitle,
     category: pin.category,
     district: pin.district,
     x: position.dx.clamp(0.0, 1.0).toDouble(),

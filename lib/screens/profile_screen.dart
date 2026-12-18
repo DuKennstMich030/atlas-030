@@ -2,11 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
 import '../providers/streamer_mode_provider.dart';
 import '../services/atlas_world_settings.dart';
 import '../theme/atlas_theme.dart';
+import '../widgets/creator/share_card_canvas.dart';
+import '../widgets/creator/streamer_hud_toggle.dart';
+import '../widgets/onboarding/atlas_onboarding_screen.dart';
 import '../widgets/world_scene_backdrop.dart';
+import 'atlas_widgets.dart';
+import 'code_list.dart';
+import 'session_timer_screen.dart';
 import 'world_pack_manager_screen.dart';
 
 const _sectionStyle = TextStyle(
@@ -17,9 +24,9 @@ const _sectionStyle = TextStyle(
 );
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.onBackDeck});
+  const ProfileScreen({super.key, required this.onMapJump});
 
-  final VoidCallback onBackDeck;
+  final ValueChanged<String> onMapJump;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -28,26 +35,29 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _companionController;
+  late final TextEditingController _notes;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController();
     _companionController = TextEditingController();
+    _notes = TextEditingController(text: context.read<AtlasState>().notes);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _companionController.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
-    final streaming =
-        StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false;
+    final streamer = context.watch<StreamerModeProvider>();
+    final streaming = streamer.isStreamerMode;
     if (_nameController.text != state.playerName) {
       _nameController.value = TextEditingValue(
         text: state.playerName,
@@ -60,16 +70,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Zum Taktik-Deck',
-          onPressed: widget.onBackDeck,
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: const Text('Profil & Weltstudio'),
+        title: const Text('Studio'),
+        actions: const [StreamerHudToggleButton()],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        padding: EdgeInsets.fromLTRB(18, 8, 18,
+            kFloatingNavClearance + MediaQuery.paddingOf(context).bottom),
         children: [
+          const Text('OFFLINE · LOKAL AUF DIESEM GERÄT', style: _sectionStyle),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('9:16-Hilfslinien im Streamer-Modus'),
+            value: streamer.showNineSixteenGuides,
+            onChanged: (_) => streamer.toggleNineSixteenGuides(),
+          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.layers_outlined, color: AtlasColors.accent),
@@ -77,6 +91,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => WorldPackManagerScreen.open(context),
           ),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Willkommen & Hinweise'),
+            onTap: () => Navigator.push<void>(context, MaterialPageRoute(
+              builder: (_) => const AtlasOnboardingScreen(review: true),
+            )),
+          ),
+          ListTile(
+            leading: const Icon(Icons.timer_outlined),
+            title: const Text('Sitzungstimer'),
+            onTap: () => Navigator.push<void>(context, MaterialPageRoute(
+              builder: (ctx) => SessionTimerScreen(
+                isVisible: ModalRoute.isCurrentOf(ctx) ?? true,
+                onBackDeck: () => Navigator.pop(ctx),
+              ),
+            )),
+          ),
+          ListTile(
+            leading: const Icon(Icons.balance),
+            title: const Text('Impressum, Datenschutz & DMCA'),
+            onTap: () => _legal(context),
+          ),
+          if (!streaming) ...[
+            TextField(
+              controller: _notes,
+              minLines: 2,
+              maxLines: 6,
+              maxLength: 4000,
+              decoration: const InputDecoration(labelText: 'Meine Notizen'),
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                final saved = await state.saveNotes(_notes.text);
+                if (context.mounted) {
+                  _showMessage(context, saved ? 'Notizen gespeichert.' : 'Speichern fehlgeschlagen.');
+                }
+              },
+              child: const Text('Notizen speichern'),
+            ),
+            if (state.codes.any((code) => code.chapterMin <= state.activeChapter))
+              ExpansionTile(
+                title: const Text('Gespeicherte Codes'),
+                children: [
+                  for (final code in state.codes)
+                    if (code.chapterMin <= state.activeChapter)
+                      CodeTile(code: code, onMapJump: widget.onMapJump),
+                ],
+              ),
+          ],
           const SizedBox(height: 12),
           if (streaming)
             const InputDecorator(
@@ -84,7 +147,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               decoration: InputDecoration(
                 labelText: 'Spielername',
                 prefixIcon: Icon(Icons.badge_outlined),
-                helperText: 'Echter Name: ${StreamerModeProvider.hiddenNoticeDe}',
+                helperText: StreamerModeProvider.hiddenNoticeDe,
               ),
               child: Text(StreamerModeProvider.maskedPlayerName),
             )
@@ -187,7 +250,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         vertical: 12,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xE60B1222),
+                        color: AtlasColors.glass,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: Colors.white.withValues(alpha: .18),
@@ -257,7 +320,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ],
+          const SizedBox(height: 18),
+          AtlasCard(
+            child: Column(
+              children: [
+                const RepaintBoundary(child: CustomPaint(
+                  painter: AtlasEmblemPainter(accent: AtlasColors.accent),
+                  size: Size.square(48),
+                )),
+                const SizedBox(height: 8),
+                const Text(AppConfig.creator, textAlign: TextAlign.center),
+                const Text('Tippe auf einen Dienst, um den Link zu kopieren.'),
+                Wrap(
+                  children: [
+                    for (final link in AppConfig.creatorLinks.entries)
+                      TextButton(
+                        onPressed: () => _copyLink(link.value),
+                        child: Text(link.key),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _copyLink(String url) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) _showMessage(context, 'Link kopiert.');
+    } on PlatformException {
+      if (mounted) _showMessage(context, 'Kopieren fehlgeschlagen.');
+    } on MissingPluginException {
+      if (mounted) _showMessage(context, 'Zwischenablage nicht verfügbar.');
+    }
+  }
+
+  void _legal(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('IMPRESSUM', style: _sectionStyle),
+              const Text('${AppConfig.appName} · ${AppConfig.creator}\n'
+                  'Betreiber: ${AppConfig.legalContactName}\nAnschrift: ${AppConfig.legalAddress}\n'
+                  '${AppConfig.legalImprint}'),
+              const SizedBox(height: 16),
+              const Text('DATENSCHUTZ', style: _sectionStyle),
+              const Text(AppConfig.legalPrivacyPolicy),
+              const SizedBox(height: 16),
+              const Text('URHEBERRECHT & DMCA', style: _sectionStyle),
+              if (context.watch<StreamerModeProvider>().isStreamerMode)
+                const Text(StreamerModeProvider.hiddenNoticeDe)
+              else ...[
+                const SelectableText('Melde betroffene Inhalte mit Fundstelle und Nachweis an '
+                    '${AppConfig.legalContactEmail}.'),
+                const Text('Version ${AppConfig.appVersion} · Schema ${AppConfig.storageSchemaVersion}'),
+              ],
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Schließen')),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -307,6 +439,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       if (source == null || source.trim().isEmpty) return;
       await state.importBackup(source);
+      if (mounted) _notes.text = state.notes;
       if (context.mounted) _showMessage(context, 'Sicherung wiederhergestellt.');
     } on FormatException {
       if (context.mounted) _showMessage(context, 'Die Sicherung ist ungültig oder passt nicht zum aktiven Weltpaket.');

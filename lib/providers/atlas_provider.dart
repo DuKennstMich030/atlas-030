@@ -78,6 +78,9 @@ class AtlasState extends ChangeNotifier {
   final MapImageStore _mapImages;
   WorldPackEngine? _worldPacks;
   WorldPackData? _builtinPack;
+  AtlasCatalog? _builtinCatalog;
+  String _notes = '';
+  String? _section;
   List<WorldPackData> _bundledPacks = const [];
   WorldPackData? _activeWorldPack;
   Uint8List? _activeMapImage;
@@ -122,7 +125,7 @@ class AtlasState extends ChangeNotifier {
   String _query = '';
   static const _defaultChapter = 5;
   static const _defaultPlayerName = 'Montana';
-  static const _defaultCompanionName = 'Küstenscout Lina';
+  static const _defaultCompanionName = 'Begleitung';
   int _activeChapter = _defaultChapter;
   String _playerName = _defaultPlayerName;
   String _activeCompanionName = _defaultCompanionName;
@@ -141,8 +144,39 @@ class AtlasState extends ChangeNotifier {
   Future<void> _saveQueue = Future<void>.value();
 
   List<AtlasChapter> get chapters => _chapters;
+  String get notes => _notes;
+  String? get section => _section;
+  String get worldSubtitle => activeWorldPack?.manifest.title ?? AppConfig.appSubtitle;
+  Iterable<AtlasPin> get unlockedPins =>
+      _pins.where((pin) => pin.chapterMin <= activeChapter);
+  List<String> get sections => unlockedPins.map((p) => p.section).toSet().toList();
+
+  void setSection(String? value) {
+    _section = value;
+    resetMapFilters(keepSection: true);
+  }
+
+  Future<bool> saveNotes(String value) async {
+    if (!_storageWritable || value.length > 4000) return false;
+    final id = activePackId;
+    final prefs = await _preferencesLoader();
+    if (!await prefs.setString(AppConfig.notesKey(id), value)) return false;
+    if (activePackId == id) {
+      _notes = value;
+      notifyListeners();
+    }
+    return true;
+  }
   List<AtlasPin> get pins => _pins;
   List<AtlasCode> get codes => _codes;
+  AtlasPin? pinForCode(AtlasCode code) {
+    final matches = unlockedPins.where((pin) =>
+        pin.district == code.district &&
+        (pin.safeCode == code.code ||
+            ((pin.category == 'safe' || pin.category == 'stash') &&
+                (pin.tip.contains(code.code) || pin.title == code.title))));
+    return matches.length == 1 ? matches.first : null;
+  }
   List<AtlasVehicle> get vehicles => mapVehicles;
   List<AtlasGear> get gear => _gear;
   List<AtlasSafehouse> get safehouses => mapSafehouses;
@@ -172,11 +206,12 @@ class AtlasState extends ChangeNotifier {
   Set<String> get hiddenCategories => Set.unmodifiable(_hiddenCategories);
   bool isCategoryVisible(String category) => !_hiddenCategories.contains(category);
   bool get missableOnly => _missableOnly;
-  AtlasSpoilerLevel get mapSpoilerLevel => _mapSpoilerLevel;
+  AtlasSpoilerLevel get mapSpoilerLevel =>
+      _spoilerShieldEnabled ? _mapSpoilerLevel : AtlasSpoilerLevel.exact;
   Set<String> get _allCategories => {for (final pin in _pins) pin.category};
   String? get districtFilter => _districtFilter;
   String get query => _query;
-  int get activeChapter => _activeChapter;
+  int get activeChapter => _spoilerShieldEnabled ? _activeChapter : 5;
   String get playerName => _playerName;
   String get activeCompanionName => _activeCompanionName;
   String? get activeCompanionId => _activeCompanionId;
@@ -242,42 +277,8 @@ class AtlasState extends ChangeNotifier {
     );
   }
 
-  List<AtlasVehicle> get mapVehicles {
-    if (_activeWorldPack == null) return _vehicles;
-    return [
-      for (final pin in _pins)
-        if (pin.reward.toLowerCase().startsWith('fahrzeug'))
-          AtlasVehicle(
-            id: pin.id,
-            name: pin.title,
-            category: pin.reward,
-            speed: 0,
-            acceleration: 0,
-            handling: 0,
-            topSpeedKmh: 0,
-            chapterMin: pin.chapterMin,
-          ),
-    ];
-  }
-
-  List<AtlasSafehouse> get mapSafehouses {
-    if (_activeWorldPack == null) return _safehouses;
-    return [
-      for (final pin in _pins)
-        if (const {'versteck', 'unterschlupf', 'safehouse'}.contains(
-          atlasPinCategoryLabel(pin.category).toLowerCase(),
-        ))
-          AtlasSafehouse(
-            id: pin.id,
-            name: pin.title,
-            district: pin.district,
-            x: pin.x,
-            y: pin.y,
-            chapterMin: pin.chapterMin,
-            perk: '',
-          ),
-    ];
-  }
+  List<AtlasVehicle> get mapVehicles => _vehicles;
+  List<AtlasSafehouse> get mapSafehouses => _safehouses;
 
   AtlasVehicle? get activeVehicle => _findById(mapVehicles, _activeVehicleId);
   AtlasSafehouse? get activeSafehouse =>
@@ -297,7 +298,7 @@ class AtlasState extends ChangeNotifier {
   List<AtlasPin> get radarPins {
     final openPins = _pins
         .where((pin) =>
-            pin.chapterMin <= _activeChapter &&
+            pin.chapterMin <= activeChapter &&
             !_completedPinIds.contains(pin.id))
         .toList();
     if (_routePinIds.isNotEmpty) {
@@ -319,9 +320,11 @@ class AtlasState extends ChangeNotifier {
   }
 
   AtlasSearchResult get _currentSearch => _searchEngine.search(
-      pins: _pins,
+      pins: _section == null
+          ? _pins
+          : _pins.where((pin) => pin.section == _section).toList(),
       query: _query,
-      activeChapter: _activeChapter,
+      activeChapter: activeChapter,
       district: _districtFilter,
       excludedCategories: _hiddenCategories,
       missableOnly: _missableOnly,
@@ -333,7 +336,7 @@ class AtlasState extends ChangeNotifier {
 
   List<String> get availableCategories => _sortedUnique(
         _pins
-            .where((pin) => pin.chapterMin <= _activeChapter)
+            .where((pin) => pin.chapterMin <= activeChapter)
             .map((pin) => pin.category),
       );
 
@@ -341,7 +344,7 @@ class AtlasState extends ChangeNotifier {
       _activeWorldPack?.districts ??
       _sortedUnique(
         _pins
-            .where((pin) => pin.chapterMin <= _activeChapter)
+            .where((pin) => pin.chapterMin <= activeChapter)
             .map((pin) => pin.district),
       );
 
@@ -381,21 +384,23 @@ class AtlasState extends ChangeNotifier {
   List<AtlasTrophy> get openMissableTrophies => _trophies
       .where((item) =>
           item.missable &&
-          item.chapterMin <= _activeChapter &&
+          item.chapterMin <= activeChapter &&
           !_completedTrophyIds.contains(item.id))
       .toList(growable: false);
 
   List<AtlasGuideSecret> get openMissableSecrets => _guide.secrets
       .where((item) =>
           item.missable &&
-          item.chapterMin <= _activeChapter &&
+          item.chapterMin <= activeChapter &&
           !_completedPinIds.contains(item.linkedPinId))
       .toList(growable: false);
 
-  AtlasCatalogSearchResult get catalogSearchResult => _searchEngine.searchAll(
+  AtlasCatalogSearchResult get catalogSearchResult => searchCatalog(_query);
+
+  AtlasCatalogSearchResult searchCatalog(String query) => _searchEngine.searchAll(
         index: _searchIndex ?? AtlasSearchIndex(const []),
-        query: _query,
-        activeChapter: _activeChapter,
+        query: query,
+        activeChapter: activeChapter,
       );
 
   List<AtlasSearchEntry> get allSearchResults =>
@@ -422,34 +427,23 @@ class AtlasState extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final catalog = await _repository.loadCatalog();
-      _builtinPack = WorldPackData(
-        manifest: const WorldPackManifest(
-          packId: AppConfig.builtinPackId,
-          title: 'Standard-Atlas',
-          author: 'DuKennstMich030',
-          version: AppConfig.appVersion,
-          attribution: AppConfig.appName,
-          themeAccentHex: '#38BDF8',
-        ),
-        districts: _sortedUnique(catalog.pins.map((pin) => pin.district)),
-        pins: catalog.pins,
-        safeCodes: catalog.codes,
-      );
-      _chapters = catalog.chapters;
-      _pins = catalog.pins;
-      _codes = catalog.codes;
-      _vehicles = catalog.vehicles;
-      _gear = catalog.gear;
-      _safehouses = catalog.safehouses;
-      _contracts = catalog.contracts;
-      _characters = catalog.characters;
-      _worldEntries = catalog.worldEntries;
-      _trophies = catalog.trophies;
-      _collectibleSets = catalog.collectibleSets;
-      _wildlife = catalog.wildlife;
-      _guide = catalog.guide;
       _bundledPacks = await _repository.loadBundledWorldPacks();
+      if (_bundledPacks.isEmpty) {
+        final catalog = _builtinCatalog = await _repository.loadCatalog();
+        _builtinPack = WorldPackData(
+          manifest: const WorldPackManifest(
+            packId: AppConfig.builtinPackId,
+            title: 'Standard-Atlas',
+            author: 'DuKennstMich030',
+            version: AppConfig.appVersion,
+            attribution: AppConfig.appName,
+            themeAccentHex: '#E8C15E',
+          ),
+          districts: _sortedUnique(catalog.pins.map((pin) => pin.district)),
+          pins: catalog.pins,
+          safeCodes: catalog.codes,
+        );
+      }
       await _loadPreferences();
       _queueCompanionSave();
     } catch (error) {
@@ -459,6 +453,22 @@ class AtlasState extends ChangeNotifier {
       _refreshSelection();
       notifyListeners();
     }
+  }
+
+  void _bindCatalog(AtlasCatalog catalog) {
+    _chapters = catalog.chapters;
+    _pins = catalog.pins;
+    _codes = catalog.codes;
+    _vehicles = catalog.vehicles;
+    _gear = catalog.gear;
+    _safehouses = catalog.safehouses;
+    _contracts = catalog.contracts;
+    _characters = catalog.characters;
+    _worldEntries = catalog.worldEntries;
+    _trophies = catalog.trophies;
+    _collectibleSets = catalog.collectibleSets;
+    _wildlife = catalog.wildlife;
+    _guide = catalog.guide;
   }
 
   Future<void> _loadPreferences() async {
@@ -475,11 +485,7 @@ class AtlasState extends ChangeNotifier {
           storage.read<bool>(AppConfig.onboardingCompletedKey) ?? false;
       _storageWritable = false;
       final sanitizer = DataSanitizer(preferences);
-      await sanitizer.applyBundledDefault(
-        isBundledWorldPack(AppConfig.defaultWorldPackId)
-            ? AppConfig.defaultWorldPackId
-            : null,
-      );
+      await sanitizer.applyBundledDefault(_bundledPacks.firstOrNull?.packId);
       if (!await storage.migrate()) {
         throw const FormatException(
           'Der Spielstand konnte nicht aktualisiert werden.',
@@ -488,13 +494,21 @@ class AtlasState extends ChangeNotifier {
       _storageWritable = true;
       await sanitizer.sanitize(
         knownPinIds: {
-          AppConfig.builtinPackId: {for (final pin in _builtinPack!.pins) pin.id},
+          if (_builtinPack case final pack?)
+            AppConfig.builtinPackId: {for (final pin in pack.pins) pin.id},
           for (final pack in _bundledPacks)
             pack.packId: {for (final pin in pack.pins) pin.id},
         },
-        protectedPackIds: const {AppConfig.defaultWorldPackId},
+        protectedPackIds: const {AppConfig.builtinPackId},
       );
       _worldPacks = WorldPackEngine(preferences, bundledPacks: _bundledPacks);
+      final engine = _worldPacks!;
+      if (engine.activeCustomPack == null && _builtinPack == null &&
+          !await engine.switchPack(engine.fallbackPackId)) {
+        throw const FormatException('Die Standardwelt konnte nicht geladen werden.');
+      }
+      final active = engine.activeCustomPack;
+      _bindCatalog(active == null ? _builtinCatalog! : AtlasCatalog.fromPack(active));
       final validContractIds = _contracts.map((contract) => contract.id).toSet();
       final validTrophyIds = _trophies.map((trophy) => trophy.id).toSet();
       final validWildlifeIds = _wildlife.map((item) => item.id).toSet();
@@ -612,8 +626,10 @@ class AtlasState extends ChangeNotifier {
 
   void setActiveChapter(int chapter) {
     final next = _clampChapter(chapter);
-    if (next == _activeChapter) return;
+    if (next == _activeChapter && _spoilerShieldEnabled) return;
+    _spoilerShieldEnabled = true;
     _activeChapter = next;
+    if (!sections.contains(_section)) _section = null;
     _refreshSelection();
     _persist();
     notifyListeners();
@@ -645,7 +661,7 @@ class AtlasState extends ChangeNotifier {
 
   bool setActiveCompanion(String id) {
     final companion = _findById(_characters, id);
-    if (companion == null || companion.chapterMin > _activeChapter) return false;
+    if (companion == null || companion.chapterMin > activeChapter) return false;
     _activeCompanionId = companion.id;
     _activeCompanionName = companion.name;
     _persist();
@@ -656,12 +672,15 @@ class AtlasState extends ChangeNotifier {
   void setSpoilerShieldEnabled(bool value) {
     if (_spoilerShieldEnabled == value) return;
     _spoilerShieldEnabled = value;
+    if (value) _mapSpoilerLevel = AtlasSpoilerLevel.hint;
+    _refreshSelection();
     _persist();
     notifyListeners();
   }
 
   void setMapSpoilerLevel(AtlasSpoilerLevel level) {
-    if (_mapSpoilerLevel == level) return;
+    if (mapSpoilerLevel == level) return;
+    _spoilerShieldEnabled = true;
     _mapSpoilerLevel = level;
     _persist();
     notifyListeners();
@@ -671,10 +690,11 @@ class AtlasState extends ChangeNotifier {
     final pin = _findById(_pins, id);
     if (pin == null) return;
     _query = '';
+    _section = null;
     _hiddenCategories = const {};
     _missableOnly = false;
     _districtFilter = null;
-    if (pin.chapterMin > _activeChapter) _activeChapter = pin.chapterMin;
+    if (pin.chapterMin > activeChapter) return;
     _selectedPin = pin;
     _refreshSelection();
     _persist();
@@ -683,7 +703,7 @@ class AtlasState extends ChangeNotifier {
 
   void toggleTrophyCompleted(String id) {
     final trophy = _findById(_trophies, id);
-    if (trophy == null || trophy.chapterMin > _activeChapter) return;
+    if (trophy == null || trophy.chapterMin > activeChapter) return;
     final updated = Set<String>.from(_completedTrophyIds);
     if (!updated.add(id)) updated.remove(id);
     _completedTrophyIds = Set.unmodifiable(updated);
@@ -694,7 +714,7 @@ class AtlasState extends ChangeNotifier {
 
   void setCollectibleCount(String id, int count) {
     final set = _findById(_collectibleSets, id);
-    if (set == null || set.chapterMin > _activeChapter) return;
+    if (set == null || set.chapterMin > activeChapter) return;
     final next = count.clamp(0, set.targetCount).toInt();
     if ((_collectibleCounts[id] ?? 0) == next) return;
     _collectibleCounts = Map.unmodifiable({..._collectibleCounts, id: next});
@@ -705,7 +725,7 @@ class AtlasState extends ChangeNotifier {
 
   void toggleWildlifeScanned(String id) {
     final item = _findById(_wildlife, id);
-    if (item == null || item.chapterMin > _activeChapter) return;
+    if (item == null || item.chapterMin > activeChapter) return;
     final updated = Set<String>.from(_scannedWildlifeIds);
     if (!updated.add(id)) updated.remove(id);
     _scannedWildlifeIds = Set.unmodifiable(updated);
@@ -745,6 +765,7 @@ class AtlasState extends ChangeNotifier {
 
   /// `null` shows every category; a value shows only that one („Nur“).
   void setCategoryFilter(String? value) {
+    _section = null;
     final next = _cleanFilter(value);
     final hidden = next == null
         ? const <String>{}
@@ -755,6 +776,7 @@ class AtlasState extends ChangeNotifier {
   }
 
   void toggleCategoryVisible(String category) {
+    _section = null;
     final hidden = {..._hiddenCategories};
     if (!hidden.remove(category)) hidden.add(category);
     _hiddenCategories = Set.unmodifiable(hidden);
@@ -767,7 +789,8 @@ class AtlasState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void resetMapFilters() {
+  void resetMapFilters({bool keepSection = false}) {
+    if (!keepSection) _section = null;
     _hiddenCategories = const {};
     _missableOnly = false;
     _districtFilter = null;
@@ -783,7 +806,7 @@ class AtlasState extends ChangeNotifier {
 
   void selectPin(AtlasPin? pin) {
     final next = pin == null ? null : _findById(_pins, pin.id);
-    if (next != null && next.chapterMin > _activeChapter) return;
+    if (next != null && next.chapterMin > activeChapter) return;
     if (_selectedPin?.id == next?.id) return;
     _selectedPin = next;
     notifyListeners();
@@ -791,7 +814,7 @@ class AtlasState extends ChangeNotifier {
 
   void setActiveVehicle(String? id) {
     final next = id == null ? null : _findById(mapVehicles, id);
-    if (id != null && (next == null || next.chapterMin > _activeChapter)) {
+    if (id != null && (next == null || next.chapterMin > activeChapter)) {
       return;
     }
     if (_activeVehicleId == next?.id) return;
@@ -802,7 +825,7 @@ class AtlasState extends ChangeNotifier {
 
   void setActiveSafehouse(String? id) {
     final next = id == null ? null : _findById(mapSafehouses, id);
-    if (id != null && (next == null || next.chapterMin > _activeChapter)) {
+    if (id != null && (next == null || next.chapterMin > activeChapter)) {
       return;
     }
     if (_activeSafehouseId == next?.id) return;
@@ -813,7 +836,7 @@ class AtlasState extends ChangeNotifier {
 
   void togglePinCompleted(String id) {
     final pin = _findById(_pins, id);
-    if (pin == null || pin.chapterMin > _activeChapter) return;
+    if (pin == null || pin.chapterMin > activeChapter) return;
     final updated = Set<String>.from(_completedPinIds);
     final newlyCompleted = updated.add(id);
     var routeFinished = false;
@@ -837,7 +860,7 @@ class AtlasState extends ChangeNotifier {
 
   void toggleContractCompleted(String id) {
     final contract = _findById(_contracts, id);
-    if (contract == null || contract.chapterMin > _activeChapter) return;
+    if (contract == null || contract.chapterMin > activeChapter) return;
     final updated = Set<String>.from(_completedContractIds);
     if (!updated.add(id)) updated.remove(id);
     _completedContractIds = Set.unmodifiable(updated);
@@ -849,7 +872,7 @@ class AtlasState extends ChangeNotifier {
   bool addRoutePin(String id) {
     final pin = _findById(_pins, id);
     if (pin == null ||
-        pin.chapterMin > _activeChapter ||
+        pin.chapterMin > activeChapter ||
         _completedPinIds.contains(id) ||
         _routePinIds.contains(id) ||
         _routePinIds.length >= AppConfig.maxRouteStops) {
@@ -901,6 +924,7 @@ class AtlasState extends ChangeNotifier {
   /// Applies the map focus for a hunt task and returns a pin to zoom to for
   /// route tasks.
   String? focusDailyHuntTask(DailyHuntTask task) {
+    _section = null;
     _query = '';
     _hiddenCategories = const {};
     _missableOnly = false;
@@ -981,11 +1005,13 @@ class AtlasState extends ChangeNotifier {
     final pack = custom ?? _builtinPack!;
     final image = await _mapImages.read(pack.packId);
     _activeWorldPack = custom;
+    _section = null;
+    _notes = storage.read<String>(AppConfig.notesKey(pack.packId)) ?? '';
     _activeMapImage = image;
     _pins = pack.pins;
     _codes = pack.safeCodes;
-    _activeVehicleId = _validVehicleId(_activeVehicleId, _activeChapter);
-    _activeSafehouseId = _validSafehouseId(_activeSafehouseId, _activeChapter);
+    _activeVehicleId = _validVehicleId(_activeVehicleId, activeChapter);
+    _activeSafehouseId = _validSafehouseId(_activeSafehouseId, activeChapter);
     final validIds = _pins.map((pin) => pin.id).toSet();
     _completedPinIds = engine.completedPinIds.where(validIds.contains).toSet();
     _selectedPin = null;
@@ -1027,13 +1053,14 @@ class AtlasState extends ChangeNotifier {
 
   Future<void> _refreshWorldPacks(String changedId) async {
     if (activePackId == changedId || activePackId != _worldPacks!.activePackId) {
-      await _restoreWorldPack(SchemaMigrationService(await _preferencesLoader()));
+      await _loadPreferences();
       _queueCompanionSave();
     }
     notifyListeners();
   }
 
   Future<bool> switchWorldPack(String packId) async {
+    if (packId == AppConfig.builtinPackId && _builtinPack == null) return false;
     await flushPendingSaves();
     final engine = _worldPacks;
     if (engine == null || !await engine.switchPack(packId)) return false;
@@ -1154,7 +1181,8 @@ class AtlasState extends ChangeNotifier {
   Future<String> exportBackup() async {
     return const JsonEncoder.withIndent('  ').convert({
       'version': AppConfig.backupVersion,
-      'activeChapter': _activeChapter,
+      'notes': _notes,
+      'activeChapter': activeChapter,
       'activeVehicleId': _activeVehicleId,
       'activeSafehouseId': _activeSafehouseId,
       'completedPinIds': (_completedPinIds.toList()..sort()),
@@ -1191,6 +1219,7 @@ class AtlasState extends ChangeNotifier {
       'routePinIds',
     };
     const optionalKeys = {
+      'notes',
       'playerName',
       'activeCompanionName',
       'movingScenes',
@@ -1316,6 +1345,12 @@ class AtlasState extends ChangeNotifier {
         ? _validatedBackupTimestamp(backup['sessionEndEpochMs'])
         : _sessionEndEpochMs;
 
+    if (backup.containsKey('notes')) {
+      final notes = backup['notes'];
+      if (notes is! String || !await saveNotes(notes)) {
+        throw const FormatException('Die Notizen konnten nicht übernommen werden.');
+      }
+    }
     _activeChapter = importedChapter;
     _completedPinIds = Set.unmodifiable(completedPinList);
     _completedContractIds = Set.unmodifiable(completedContractList);
@@ -1360,20 +1395,20 @@ class AtlasState extends ChangeNotifier {
       _districtFilter = null;
     }
     if (_selectedPin != null &&
-        (_selectedPin!.chapterMin > _activeChapter ||
+        (_selectedPin!.chapterMin > activeChapter ||
             !_pins.any((pin) => pin.id == _selectedPin!.id))) {
       _selectedPin = null;
     }
-    _activeVehicleId = _validVehicleId(_activeVehicleId, _activeChapter);
+    _activeVehicleId = _validVehicleId(_activeVehicleId, activeChapter);
     _activeSafehouseId = _validSafehouseId(
       _activeSafehouseId,
-      _activeChapter,
+      activeChapter,
     );
-    _routePinIds = _validRoute(_routePinIds, chapter: _activeChapter);
+    _routePinIds = _validRoute(_routePinIds, chapter: activeChapter);
   }
 
   List<String> _validRoute(List<String> requested, {int? chapter}) {
-    final maxChapter = chapter ?? _activeChapter;
+    final maxChapter = chapter ?? activeChapter;
     final validIds = _pins
         .where((pin) => pin.chapterMin <= maxChapter)
         .map((pin) => pin.id)

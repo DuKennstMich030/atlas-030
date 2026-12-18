@@ -32,15 +32,14 @@ ShareCardData buildProgressShareCardData(
       state.playerName,
       masked: masked,
     ),
-    themeAccentColor:
-        parseAtlasAccentHex(state.activeWorldPack?.manifest.themeAccentHex) ??
-            atlasWorldThemeAccent(state.worldTheme),
+    themeAccentColor: AtlasColors.accent,
+    masked: masked,
   );
 }
 
 ShareCardData shareCardDataForPin(ShareCardData progress, AtlasPin pin) =>
     progress.withSpot(
-      title: pin.title,
+      title: pin.publicTitle,
       categoryDe: pin.categoryLabel,
       districtDe: pin.district,
       formattedCoords:
@@ -119,7 +118,7 @@ class ShareCardGeneratorSheet extends StatefulWidget {
     final progress = buildProgressShareCardData(state, masked: masked);
     final spot = pin != null
         ? shareCardDataForPin(progress, pin)
-        : code != null
+        : code != null && !masked
             ? shareCardDataForCode(progress, code)
             : null;
     return showModalBottomSheet<void>(

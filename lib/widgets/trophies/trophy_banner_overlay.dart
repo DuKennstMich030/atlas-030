@@ -326,7 +326,7 @@ class _TrophyMedallion extends StatelessWidget {
         child: const Icon(
           Icons.emoji_events_rounded,
           size: 22,
-          color: Color(0xFF070B14),
+          color: Color(0xFF070709),
         ),
       );
 }
@@ -365,7 +365,7 @@ class _BannerFramePainter extends CustomPainter {
   final Color color;
   final Animation<double> sweep;
 
-  static const _fill = Color(0xF2070B14);
+  static const _fill = Color(0xF2070709);
   static const _radius = Radius.circular(18);
   static const _band = 96.0;
 

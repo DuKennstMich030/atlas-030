@@ -10,8 +10,8 @@ class StreamerHudToggleButton extends StatelessWidget {
   const StreamerHudToggleButton({super.key, this.panelColor});
 
   static const toggleKey = ValueKey('streamer-hud-toggle');
-  static const activeColor = Color(0xFFFFB74D);
-  static const indicatorColor = Color(0xFF00E5FF);
+  static const activeColor = AtlasColors.accent;
+  static const indicatorColor = AtlasColors.radar;
 
   /// Launcher quick-button fill; app bars pass `null` for a plain button.
   final Color? panelColor;

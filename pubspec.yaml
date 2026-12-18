@@ -17,14 +17,20 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/images/icon/app_icon_1024.png
+  remove_alpha_ios: true
+  adaptive_icon_background: "#070709"
+  adaptive_icon_foreground: assets/images/icon/app_icon_1024.png
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/data/
-    # Default world pack and its 1:1 HD base map.
     - assets/data/leonida_pack.json
-    - assets/images/
     - assets/images/world_map_hd.jpg
     - assets/images/heroes/
     - assets/images/districts/

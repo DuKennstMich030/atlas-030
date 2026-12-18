@@ -1,4 +1,5 @@
 import '../models/atlas_pin.dart';
+import '../models/atlas_spoiler.dart';
 import 'atlas_repository.dart';
 
 class AtlasSearchResult {
@@ -74,16 +75,17 @@ class AtlasSearchEngine {
     entries.addAll(catalog.pins.map((pin) => AtlasSearchEntry(
           id: pin.id,
           kind: 'pin',
-          title: pin.title,
+          title: pin.publicTitle,
           chapterMin: pin.chapterMin,
           searchableText: _join([
             pin.id,
-            pin.title,
+            pin.publicTitle,
             pin.district,
             pin.category,
             pin.categoryLabel,
-            pin.tip,
-            pin.reward,
+            pin.subtype,
+            atlasMaskSecretCodes(pin.tip, safeCode: pin.safeCode),
+            atlasMaskSecretCodes(pin.reward, safeCode: pin.safeCode),
             if (pin.missable) 'missable optional missbar verpassbar',
             'pin marker markierung punkt ort location',
           ]),
@@ -97,7 +99,6 @@ class AtlasSearchEngine {
           searchableText: _join([
             code.id,
             code.title,
-            code.code,
             code.district,
             code.hint,
             'code kode',
@@ -293,7 +294,7 @@ class AtlasSearchEngine {
     final visible = <AtlasSearchEntry>[];
     var hiddenCount = 0;
     for (final entry in index.entries) {
-      if (!_matchesTokens(
+      if (tokens.isNotEmpty && !_matchesTokens(
         '${entry.searchableText} chapter ${entry.chapterMin} '
         'kapitel ${entry.chapterMin}',
         tokens,
@@ -339,13 +340,15 @@ class AtlasSearchEngine {
           _normalize(pin.district) != districtFilter) {
         continue;
       }
-      if (!_matchesTokens(_join([
+      if (tokens.isNotEmpty && !_matchesTokens(_join([
         pin.id,
-        pin.title,
+        pin.publicTitle,
         pin.district,
         pin.category,
         pin.categoryLabel,
-        pin.tip,
+        pin.subtype,
+        atlasMaskSecretCodes(pin.tip, safeCode: pin.safeCode),
+        atlasMaskSecretCodes(pin.reward, safeCode: pin.safeCode),
         if (pin.missable) 'missable optional missbar verpassbar',
         'pin marker markierung punkt ort location',
         'chapter ${pin.chapterMin} kapitel ${pin.chapterMin}',
@@ -406,6 +409,13 @@ class AtlasSearchEngine {
   }
 
   static const Map<String, Set<String>> _synonyms = {
+    'waffen': {'waffe', 'weapon'},
+    'waffe': {'waffe', 'weapon'},
+    'figuren': {'charakter', 'character'},
+    'charaktere': {'charakter', 'character'},
+    'person': {'charakter', 'character'},
+    'tiere': {'tierwelt', 'wildlife'},
+    'tresore': {'tresor', 'safe'},
     'auftrag': {'auftrag', 'contract', 'mission', 'job', 'vertrag'},
     'auftraege': {'auftrag', 'contract', 'mission', 'job', 'vertrag'},
     'contract': {'auftrag', 'contract', 'mission', 'job', 'vertrag'},

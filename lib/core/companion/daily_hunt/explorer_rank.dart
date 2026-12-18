@@ -12,16 +12,16 @@ class ExplorerRank {
   static const maxLevel = 50;
   static const levelsPerTitle = 5;
   static const titlesDe = [
-    'Strandläufer',
+    'Entdecker',
     'Pfadfinder',
     'Kartograf',
     'Wegweiser',
-    'Hafenlotse',
-    'Riffläufer',
-    'Sturmsegler',
+    'Spurenleser',
+    'Aufklärer',
+    'Wegbereiter',
     'Navigator',
-    'Kapitän',
-    'Küstenlegende',
+    'Pionier',
+    'Atlaslegende',
   ];
 
   final int xp;

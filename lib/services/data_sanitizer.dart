@@ -17,8 +17,8 @@ class DataSanitizer {
 
   static const _validator = WorldPackValidator();
   static const legacyWorldThemes = {
-    'Korallenbucht-Lagune': 'Keys-Lagune',
-    'Südkap-Sturm': 'Kalaga-Sturm',
+    'Korallenbucht-Lagune': 'Lagune',
+    'Südkap-Sturm': 'Gewitter',
   };
   static const _progressPrefix = 'atlas_pack_progress__';
   static const _routePrefix = '${AppConfig.routePinIdsPreferenceKey}__';
@@ -84,9 +84,8 @@ class DataSanitizer {
     if (active is String && !keep(active)) {
       await preferences.setString(
         AppConfig.activePackPreferenceKey,
-        known.containsKey(AppConfig.defaultWorldPackId)
-            ? AppConfig.defaultWorldPackId
-            : AppConfig.builtinPackId,
+        knownPinIds.keys.where((id) => id != AppConfig.builtinPackId).firstOrNull ??
+            AppConfig.builtinPackId,
       );
       changes++;
     }
