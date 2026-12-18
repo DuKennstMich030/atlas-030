@@ -8,6 +8,7 @@ import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/providers/streamer_mode_provider.dart';
 import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/screens/codex_screen.dart';
+import 'package:atlas_030/screens/profile_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/map_image_store.dart';
 import 'package:atlas_030/widgets/creator/share_card_canvas.dart';
@@ -42,14 +43,23 @@ Future<void> _mount(WidgetTester tester, AtlasState state,
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
+  expect(finder, findsOneWidget);
   await tester.ensureVisible(finder);
   await tester.pump();
+  expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
+  await tester.pump();
+  // A Codex jump opens the pin sheet in a post-frame callback.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 550));
   await tester.pump();
   expect(tester.takeException(), isNull);
 }
+
+Finder _listIn(Finder screen) => find.descendant(
+      of: screen,
+      matching: find.byType(ListView),
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -125,15 +135,20 @@ void main() {
   testWidgets('Codex jump clears filters, selects the pin and syncs a solved safe',
       (tester) async {
     final state = await _load();
+    final pin = state.pins.singleWhere((p) => p.id == 'sf_black_eagle_warehouse');
     await _mount(tester, state);
-    await _tap(tester, find.text('Tresore'));
+    final map = find.byType(AtlasMapScreen);
+    final codex = find.byType(CodexScreen);
+    final safes = find.text('Tresore');
+    await tester.dragUntilVisible(safes, _listIn(map), const Offset(-150, 0));
+    await _tap(tester, safes);
     expect(state.section, 'Tresore');
     state.setQuery('nicht vorhanden');
     state.setMissableOnly(true);
     state.setDistrictFilter(state.availableDistricts.first);
     await _tap(tester, find.text('CODEX'));
-    await _tap(tester, find.text('Tresore'));
-    final pin = state.pins.firstWhere((p) => p.category == 'safe');
+    await tester.dragUntilVisible(safes, _listIn(codex), const Offset(-150, 0));
+    await _tap(tester, safes);
     await _tap(tester, find.byKey(ValueKey('jump-${pin.id}')));
     expect(find.byType(AtlasMapScreen), findsOneWidget);
     expect(state.selectedPin, pin);
@@ -172,14 +187,23 @@ void main() {
     expect(find.byKey(const ValueKey('atlas-map-search')), findsNothing);
     expect(find.text('STUDIO'), findsNothing);
     await _tap(tester, find.byKey(StreamerHudToggleButton.toggleKey));
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(StreamerCropOverlay.overlayKey), findsNothing);
+    ScaffoldMessenger.of(tester.element(find.byType(AtlasShell)))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
     await _tap(tester, find.text('STUDIO'));
     await streamer.toggleStreamerMode();
     await tester.pump();
     expect(find.text('ATLAS AGENT'), findsOneWidget);
+    final studioList = _listIn(find.byType(ProfileScreen));
+    final backupNotice = find.byKey(const ValueKey('profile-backup-hidden'));
+    await tester.dragUntilVisible(backupNotice, studioList, const Offset(0, -200));
+    expect(backupNotice, findsOneWidget);
     expect(find.text('JSON kopieren'), findsNothing);
-    await _tap(tester, find.text('Impressum, Datenschutz & DMCA'));
+    final legal = find.text('Impressum, Datenschutz & DMCA');
+    await tester.dragUntilVisible(legal, studioList, const Offset(0, 200));
+    await _tap(tester, legal);
+    expect(find.text('IMPRESSUM'), findsOneWidget);
     expect(find.textContaining(AppConfig.legalContactEmail), findsNothing);
     expect(find.textContaining('Schema'), findsNothing);
     await _tap(tester, find.text('Schließen'));
