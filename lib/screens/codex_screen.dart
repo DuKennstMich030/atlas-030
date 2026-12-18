@@ -7,6 +7,7 @@ import '../providers/streamer_mode_provider.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/character_portrait_painter.dart';
 import '../widgets/common/atlas_artwork_view.dart';
+import '../widgets/common/atlas_hero_backdrop.dart';
 import '../widgets/companion/companion_widgets.dart';
 import '../widgets/creator/share_card_canvas.dart';
 import '../widgets/map/atlas_vector_painter.dart';
@@ -252,7 +253,7 @@ class _CodexScreenState extends State<CodexScreen> {
             ),
           SliverPadding(
             padding: EdgeInsets.only(
-              bottom: kFloatingNavClearance + MediaQuery.paddingOf(context).bottom,
+              bottom: atlasNavScrollPadding(context),
             ),
             sliver: const SliverToBoxAdapter(),
           ),
@@ -291,34 +292,6 @@ class CodexHero extends StatelessWidget {
   /// next one and finally to a gradient, so no asset is ever required.
   final List<String> assets;
 
-  static Widget _gradient(BuildContext context) => const DecoratedBox(
-        key: ValueKey('hero-fallback'),
-        decoration: BoxDecoration(gradient: LinearGradient(
-          colors: [AtlasColors.background, AtlasColors.surfaceRaised],
-        )),
-      );
-
-  Widget _artwork(int index) {
-    if (index >= assets.length) return const Builder(builder: _gradient);
-    return AtlasArtworkView(
-      assetPath: assets[index],
-      cacheWidth: 900,
-      fallbackBuilder: (_) => _artwork(index + 1),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      RepaintBoundary(child: _artwork(0)),
-      const DecoratedBox(
-        decoration: BoxDecoration(gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AtlasColors.scrim, Colors.transparent, AtlasColors.background],
-        )),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => AtlasHeroBackdrop(assets: assets);
 }

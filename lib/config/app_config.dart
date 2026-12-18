@@ -40,17 +40,27 @@ class AppConfig {
   static const bundledWorldPackAssets = ['assets/data/leonida_pack.json'];
   static const heroArtwork = 'assets/images/heroes/home_bg_2027.jpg';
 
-  /// 2027 key art. Optional: until the file is added, [heroArtwork] and then
-  /// a gradient are shown, so builds never depend on it.
-  static const heroArtwork2027 = 'assets/images/heroes/home_bg_2027_v2.jpg';
+  /// 2027 key art behind the Codex header, onboarding and 9:16 share cards.
+  /// A missing file falls back to [heroArtwork] and then to a gradient.
+  static const heroArtwork2027 = 'assets/images/home_bg_2027_v2.jpg';
 
   /// Hero artwork candidates, newest first.
   static const heroArtworkChain = [heroArtwork2027, heroArtwork];
 
-  /// Launcher icon source for `flutter_launcher_icons`; CI falls back to
-  /// [appIconFallback] while the 2027 icon is missing.
-  static const appIcon2027 = 'assets/images/icon/app_icon_2027.png';
+  /// Launcher icon source for `flutter_launcher_icons` (Android, iOS, web).
+  /// `tool/check_brand_assets.py` verifies the PNG header before CI runs it.
+  static const appIcon2027 = 'assets/images/app_icon_2027.png';
+
+  /// Adaptive foreground: [appIcon2027] inside the 66 dp safe zone.
+  static const appIconAdaptiveForeground =
+      'assets/images/icon/app_icon_2027_foreground.png';
   static const appIconFallback = 'assets/images/icon/app_icon_1024.png';
+
+  /// Pitch-obsidian behind the adaptive launcher icon and the web manifest.
+  static const brandBackgroundHex = '#070609';
+
+  /// Creator Card monogram; a vector emblem replaces it when missing.
+  static const creatorMonogram2027 = 'assets/images/creator_m_2027.png';
   static String notesKey(String packId) => 'atlas_notes__$packId';
   static String arsenalArtworkAsset(String assetKey) =>
       'assets/images/arsenal/$assetKey.webp';

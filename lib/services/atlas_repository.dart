@@ -57,8 +57,7 @@ class AtlasCatalog {
       ],
       safehouses: [
         for (final pin in pins)
-          if (const {'stash', 'versteck', 'unterschlupf', 'safehouse'}
-              .contains(pin.category.toLowerCase()))
+          if (atlasIsSafehousePin(pin))
             AtlasSafehouse(
               id: pin.id, name: pin.publicTitle, district: pin.district,
               x: pin.x, y: pin.y, chapterMin: pin.chapterMin, perk: '',

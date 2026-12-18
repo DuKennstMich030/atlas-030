@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/app_config.dart';
 import '../../core/companion/sharing/share_card_models.dart';
 import '../../providers/atlas_provider.dart';
 import '../../providers/streamer_mode_provider.dart';
@@ -150,6 +151,25 @@ class _ShareCardGeneratorSheetState extends State<ShareCardGeneratorSheet> {
   var _busy = false;
   String? _status;
   var _statusIsError = false;
+
+  var _backdropRequested = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_backdropRequested) return;
+    _backdropRequested = true;
+    // Warm the 2027 backdrop so the export rarely captures the fallback.
+    precacheImage(
+      ResizeImage(
+        const AssetImage(AppConfig.heroArtwork2027),
+        width: ShareCardCanvas.backdropCacheWidth,
+      ),
+      context,
+      onError: (error, stackTrace) =>
+          debugPrint('ATLAS 030 share backdrop unavailable: $error'),
+    );
+  }
 
   ShareCardData get _data {
     final spot = widget.spotData;

@@ -19,7 +19,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class AtlasMapScreen extends StatelessWidget {
-  static const _mapNavReserve = 88.0;
+  /// The opaque bottom navigation docks directly below the radar drawer.
+  static const _mapNavReserve = kBottomNavHeight;
 
   const AtlasMapScreen({
     super.key,
@@ -41,8 +42,8 @@ class AtlasMapScreen extends StatelessWidget {
     final spoilerLevel = state.mapSpoilerLevel;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final clean = StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false;
-    final compact = MediaQuery.sizeOf(context).height < 680;
     final sections = state.sections;
+    final hideCompleted = state.hideCompleted;
 
     return Scaffold(
       backgroundColor: AtlasMapPalette.ocean,
@@ -50,29 +51,24 @@ class AtlasMapScreen extends StatelessWidget {
         titleSpacing: 10,
         title: _MapSearchField(query: state.query, onChanged: state.setQuery),
         actions: [
-          if (compact)
-            IconButton(
-              tooltip: 'Route und Radar',
-              icon: const Icon(Icons.radar),
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                builder: (_) => Consumer<AtlasState>(
-                  builder: (_, s, child) => SafeArea(
-                    child: SingleChildScrollView(
-                      child: _RouteCockpit(state: s, radarPins: s.radarPins),
-                    ),
-                  ),
-                ),
-              ),
+          IconButton(
+            key: const ValueKey('map-hide-completed'),
+            tooltip: hideCompleted ? 'Erledigte einblenden' : 'Erledigte ausblenden',
+            isSelected: hideCompleted,
+            onPressed: () {
+              atlasSelectionHaptic();
+              state.setHideCompleted(!hideCompleted);
+            },
+            icon: const Icon(Icons.visibility_outlined),
+            selectedIcon: const Icon(
+              Icons.visibility_off_outlined,
+              color: AtlasColors.accent,
             ),
+          ),
           const StreamerHudToggleButton(),
           IconButton(
             tooltip: 'Karte filtern',
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              builder: (_) => const _MapFilterSheet(),
-            ),
+            onPressed: () => showAtlasMapFilterSheet(context),
             icon: const Icon(Icons.tune),
           ),
         ],
@@ -164,15 +160,26 @@ class AtlasMapScreen extends StatelessWidget {
                           right: 10, top: 10,
                           child: StreamerHudToggleButton(panelColor: AtlasColors.scrim),
                         )
-                      else if (!keyboardOpen)
-                      Positioned(
-                        left: 10,
-                        top: 10,
-                        child: _MapStatusChip(
-                          icon: Icons.place_outlined,
-                          text: '${pins.length} ORTE',
+                      else if (!keyboardOpen) ...[
+                        Positioned(
+                          left: 10,
+                          top: 10,
+                          child: _MapStatusChip(
+                            key: const ValueKey('map-discovered-pill'),
+                            icon: Icons.task_alt,
+                            text: '${state.discoveredPinCount} / '
+                                '${state.pins.length} ENTDECKT',
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          right: 10,
+                          top: 10,
+                          child: _StoryShieldPill(
+                            chapter: state.activeChapter,
+                            onPressed: () => _showChapterPicker(context),
+                          ),
+                        ),
+                      ],
                       if (!clean && !keyboardOpen) Positioned(
                         right: 10,
                         bottom: 10,
@@ -187,8 +194,8 @@ class AtlasMapScreen extends StatelessWidget {
                 ),
               ),
             ),
-            if (!clean && !keyboardOpen && !compact)
-              _RouteCockpit(state: state, radarPins: radarPins),
+            if (!clean && !keyboardOpen)
+              _RadarDrawer(state: state, radarPins: radarPins),
             if (!clean && !keyboardOpen)
               const ColoredBox(
                 color: AtlasColors.background,
@@ -199,7 +206,59 @@ class AtlasMapScreen extends StatelessWidget {
       ),
     );
   }
+
+  static void _showChapterPicker(BuildContext context) {
+    atlasSelectionHaptic();
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => Consumer<AtlasState>(
+        builder: (context, state, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('STORY-SHIELD', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 4),
+                const Text(
+                  'Orte späterer Kapitel bleiben verborgen. '
+                  'Wähle dein aktuelles Kapitel.',
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (var chapter = 1; chapter <= 5; chapter++)
+                      ChoiceChip(
+                        key: ValueKey('story-shield-chapter-$chapter'),
+                        showCheckmark: false,
+                        label: Text('Kap. $chapter'),
+                        selected: state.spoilerShieldEnabled &&
+                            state.activeChapter == chapter,
+                        onSelected: (_) {
+                          atlasSelectionHaptic();
+                          state.setActiveChapter(chapter);
+                          Navigator.pop(context);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
+
+void showAtlasMapFilterSheet(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _MapFilterSheet(),
+    );
 
 class _AtlasMapCanvas extends StatefulWidget {
   const _AtlasMapCanvas({
@@ -302,7 +361,6 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
   @override
   void dispose() {
     _zoomController.dispose();
-    _worldCenter.dispose();
     _geometryCache.dispose();
     _transformationController.dispose();
     super.dispose();
@@ -446,30 +504,6 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
                   builder: (context, _) => _positionFocusLabel(focusPoint),
                 ),
               ),
-            if (!widget.clean) Positioned(
-              top: 10,
-              right: 10,
-              child: ValueListenableBuilder<AtlasWorldCoordinate>(
-                valueListenable: _worldCenter,
-                builder: (context, coordinate, _) => _MapHudPanel(
-                  radius: 9,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                    child: Text(
-                      'KOORD. ${coordinate.formatted}',
-                      key: const ValueKey('map-coordinate-readout'),
-                      style: TextStyle(
-                        color: AtlasMapPalette.text,
-                        fontSize: StreamerModeProvider.maybeOf(context)
-                                ?.readoutFontSize(10) ??
-                            10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
             if (!widget.clean) const IgnorePointer(
               child: Center(
                 child: Icon(Icons.add, size: 22, color: Color(0xBBE6F5FF)),
@@ -559,7 +593,6 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
         _crosshairHit() != _crosshairPinId) {
       setState(() => _scale = scale);
     }
-    _worldCenter.value = projectAtlasWorldCoordinate(_normalizedCenter());
   }
 
   Offset _normalizedCenter() {
@@ -634,9 +667,6 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
     setState(() => _tappedLocationId = null);
     widget.onPinSelected(null);
   }
-
-  late final ValueNotifier<AtlasWorldCoordinate> _worldCenter =
-      ValueNotifier(projectAtlasWorldCoordinate(const Offset(.5, .5)));
 }
 
 /// Caption for the focused pin.
@@ -761,6 +791,20 @@ class _SelectedPinPulsePainter extends CustomPainter {
     }
     if (point == null) return;
     final phase = controller.value;
+    final center = Offset(point.x * size.width, point.y * size.height);
+    if (point.isShielded) {
+      // Selected-gold pulse breathing on the edge of the search circle.
+      final base = atlasSearchCircleRadius * size.width;
+      canvas.drawCircle(
+        center,
+        base * (1 + phase * .14),
+        Paint()
+          ..color = atlasSelectedGold.withValues(alpha: (1 - phase) * .9)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3 / scale,
+      );
+      return;
+    }
     final radius = 8 + phase * 14;
     canvas.drawCircle(
       Offset(point.x * size.width, point.y * size.height),
@@ -855,8 +899,9 @@ void showPinDetails(BuildContext context, AtlasState state, AtlasPin pin,
                   update(() => current = next);
                   state.selectPin(next);
                 },
+                // Silent: a selection click and the state update, no toast.
                 onToggleCompleted: () {
-                  if (!kIsWeb) HapticFeedback.mediumImpact();
+                  if (!kIsWeb) HapticFeedback.selectionClick();
                   state.togglePinCompleted(item.id);
                 },
                 onToggleRoute: () {
@@ -1470,6 +1515,162 @@ class _DetailBadge extends StatelessWidget {
       );
 }
 
+/// Collapsible radar drawer. Collapsed it is a single row with the nearest
+/// target so the map keeps most of the screen; „Route & Filter“ expands the
+/// route cockpit in place.
+class _RadarDrawer extends StatefulWidget {
+  const _RadarDrawer({required this.state, required this.radarPins});
+
+  final AtlasState state;
+  final List<AtlasPin> radarPins;
+
+  @override
+  State<_RadarDrawer> createState() => _RadarDrawerState();
+}
+
+class _RadarDrawerState extends State<_RadarDrawer> {
+  bool _expanded = false;
+
+  void _toggle() {
+    atlasSelectionHaptic();
+    setState(() => _expanded = !_expanded);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final next = state.nextRoutePin;
+    final summary = next == null
+        ? 'RADAR · Keine offenen Orte'
+        : 'RADAR · ${next.publicTitle} '
+            '(${formatAtlasDistance(state.routeDistanceKm)})';
+    final maxExpanded = MediaQuery.sizeOf(context).height * .45;
+    return ColoredBox(
+      key: const ValueKey('map-radar-drawer'),
+      color: AtlasMapPalette.background,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Divider(height: 1, thickness: 1, color: AtlasColors.navBorder),
+          SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.radar, size: 17, color: AtlasMapPalette.accent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Semantics(
+                      label: next == null
+                          ? 'Radar: keine offenen Orte'
+                          : 'Radar: nächster Ort ${next.publicTitle}, '
+                              '${formatAtlasDistance(state.routeDistanceKm)}',
+                      excludeSemantics: true,
+                      child: Text(
+                        summary,
+                        key: const ValueKey('map-radar-summary'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AtlasMapPalette.text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('map-radar-toggle'),
+                    onPressed: _toggle,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AtlasColors.accent,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: Text(_expanded ? 'Route & Filter ▾' : 'Route & Filter ▴'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxExpanded),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _RouteCockpit(state: state, radarPins: widget.radarPins),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('map-radar-filter'),
+                              onPressed: () => showAtlasMapFilterSheet(context),
+                              icon: const Icon(Icons.tune, size: 17),
+                              label: const Text('Kartenfilter'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Interactive Story-Shield pill; opens the chapter picker.
+class _StoryShieldPill extends StatelessWidget {
+  const _StoryShieldPill({required this.chapter, required this.onPressed});
+
+  final int chapter;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Story-Shield: Kapitel $chapter. Tippen zum Ändern',
+        excludeSemantics: true,
+        child: _MapHudPanel(
+          radius: 9,
+          child: InkWell(
+            key: const ValueKey('map-story-shield-pill'),
+            borderRadius: BorderRadius.circular(9),
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Text(
+                  '🛡 Kap. $chapter',
+                  style: TextStyle(
+                    color: AtlasColors.accent,
+                    fontSize: StreamerModeProvider.maybeOf(context)
+                            ?.readoutFontSize(11) ??
+                        11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .4,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
 class _RouteCockpit extends StatelessWidget {
   const _RouteCockpit({required this.state, required this.radarPins});
 
@@ -1657,7 +1858,7 @@ class _CompactSelector<T> extends StatelessWidget {
 }
 
 class _MapStatusChip extends StatelessWidget {
-  const _MapStatusChip({required this.icon, required this.text});
+  const _MapStatusChip({super.key, required this.icon, required this.text});
 
   final IconData icon;
   final String text;

@@ -6,7 +6,7 @@ import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
 import '../providers/streamer_mode_provider.dart';
 import '../theme/atlas_theme.dart';
-import '../widgets/creator/share_card_canvas.dart';
+import '../widgets/creator/creator_monogram.dart';
 import '../widgets/creator/streamer_hud_toggle.dart';
 import '../widgets/onboarding/atlas_onboarding_screen.dart';
 import 'atlas_widgets.dart';
@@ -67,7 +67,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-          18, 8, 18, kFloatingNavClearance + MediaQuery.paddingOf(context).bottom,
+          18, 8, 18, atlasNavScrollPadding(context),
         ),
         children: [
           const Text('OFFLINE · LOKAL AUF DIESEM GERÄT', style: _sectionStyle),
@@ -216,10 +216,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           AtlasCard(
             child: Column(
               children: [
-                const RepaintBoundary(child: CustomPaint(
-                  painter: AtlasEmblemPainter(accent: AtlasColors.accent),
-                  size: Size.square(48),
-                )),
+                const CreatorMonogram(),
                 const SizedBox(height: 8),
                 const Text(AppConfig.creator, textAlign: TextAlign.center),
                 const Text('Tippe auf einen Dienst, um den Link zu kopieren.'),

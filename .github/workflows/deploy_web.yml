@@ -24,6 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify 2027 brand assets
+        # Fails fast with a clear error before any icon generation.
+        run: python3 tool/check_brand_assets.py
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -78,6 +82,9 @@ jobs:
             done
           }
           retry flutter pub get
+          # web/icons/ and favicon.png from the 2027 launcher icon.
+          python3 tool/check_brand_assets.py --icons-config web > "$RUNNER_TEMP/icons.yaml"
+          dart run flutter_launcher_icons -f "$RUNNER_TEMP/icons.yaml"
           flutter analyze
           flutter test
           retry flutter build web --release --base-href /atlas-030/

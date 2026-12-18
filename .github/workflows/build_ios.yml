@@ -31,6 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify 2027 brand assets
+        # Fails fast with a clear error before any icon generation.
+        run: python3 tool/check_brand_assets.py
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -50,4 +54,6 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
+          python3 tool/check_brand_assets.py --icons-config ios > "$RUNNER_TEMP/icons.yaml"
+          dart run flutter_launcher_icons -f "$RUNNER_TEMP/icons.yaml"
           flutter build ios --simulator --debug
