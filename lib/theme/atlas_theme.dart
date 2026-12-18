@@ -1,6 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-const kFloatingNavClearance = 104.0;
+/// Height of the opaque bottom navigation, above the system inset.
+const kBottomNavHeight = 64.0;
+
+/// Scroll clearance above the system inset so the last item never hides
+/// behind the bottom navigation.
+const kBottomNavClearance = 84.0;
+
+/// Bottom scroll padding of every tab: `paddingOf(context).bottom + 84`.
+double atlasNavScrollPadding(BuildContext context) =>
+    MediaQuery.paddingOf(context).bottom + kBottomNavClearance;
 
 abstract final class AtlasColors {
   static const background = Color(0xFF070709);
@@ -14,6 +23,12 @@ abstract final class AtlasColors {
   static const radar = Color(0xFF14D4EC);
   static const text = Color(0xFFF4F1EA);
   static const muted = Color(0xFFA99EA3);
+
+  /// Pitch-obsidian of the opaque bottom navigation.
+  static const navObsidian = Color(0xFF070609);
+
+  /// 1 px top border of the bottom navigation.
+  static const navBorder = Color(0xFF2A2218);
 }
 
 abstract final class AtlasTheme {

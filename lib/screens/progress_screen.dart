@@ -84,7 +84,8 @@ class ProgressScreen extends StatelessWidget {
                     ),
                   )
                 : SafeArea(top: false, child: Padding(
-                  padding: const EdgeInsets.only(bottom: kFloatingNavClearance),
+                  // SafeArea adds the system inset: inset + 84 in total.
+                  padding: const EdgeInsets.only(bottom: kBottomNavClearance),
                   child: TabBarView(
                     children: [
                       _OverviewTab(onMapJump: onMapJump, onShowMap: onShowMap),
@@ -156,7 +157,7 @@ class _OverviewTab extends StatelessWidget {
                             letterSpacing: 1.1)),
                     const SizedBox(height: 8),
                     Text(
-                      '${completed.length} von ${state.pins.length} Orten',
+                      '${state.discoveredPinCount} von ${state.pins.length} Orten',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 6),

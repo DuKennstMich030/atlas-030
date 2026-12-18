@@ -12,6 +12,40 @@ IconData atlasPinCategoryIcon(String category) => category == 'SAFEHOUSE'
     ? Icons.home_rounded
     : atlasCategoryFor(category)?.icon ?? Icons.place;
 
+/// Crimson-amber marker colors of `VERPASSBAR` entries.
+const atlasMissableCrimson = Color(0xFFE0313F);
+const atlasMissableAmber = Color(0xFFFFB347);
+
+/// Selected-gold of the active `SUCH-KREIS` ring.
+const atlasSelectedGold = Color(0xFFE8C15E);
+
+/// Draws the `VERPASSBAR` diamond centered on [center] with half-diagonal
+/// [radius] in the current canvas units.
+void paintAtlasMissableDiamond(Canvas canvas, Offset center, double radius) {
+  final diamond = Path()
+    ..moveTo(center.dx, center.dy - radius)
+    ..lineTo(center.dx + radius, center.dy)
+    ..lineTo(center.dx, center.dy + radius)
+    ..lineTo(center.dx - radius, center.dy)
+    ..close();
+  canvas.drawPath(
+    diamond,
+    Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [atlasMissableAmber, atlasMissableCrimson],
+      ).createShader(Rect.fromCircle(center: center, radius: radius)),
+  );
+  canvas.drawPath(
+    diamond,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * .22
+      ..color = const Color(0xE6070709),
+  );
+}
+
 /// Pins, search circles, clusters and region names over the HD map. Every
 /// marker is inverse-scaled so it keeps its screen size while zooming.
 class AtlasVectorPainter extends CustomPainter {
@@ -56,6 +90,7 @@ class AtlasVectorPainter extends CustomPainter {
     final stroke = Paint()..style = PaintingStyle.stroke;
 
     for (final point in points.where((point) => point.isShielded)) {
+      final selected = point.id == selectedPinId;
       final color = atlasPinCategoryColor(point.category);
       final center = mapPointOffset(point, size);
       final radius = atlasSearchCircleRadius * size.width;
@@ -64,9 +99,12 @@ class AtlasVectorPainter extends CustomPainter {
         center,
         radius,
         stroke
-          ..color = color.withValues(alpha: .75)
-          ..strokeWidth = 1.4 / mapScale,
+          ..color = selected ? atlasSelectedGold : color.withValues(alpha: .75)
+          ..strokeWidth = (selected ? 2.4 : 1.4) / mapScale,
       );
+      if (point.isMissable && !point.isCompleted) {
+        paintAtlasMissableDiamond(canvas, center, 6 / mapScale);
+      }
     }
 
     for (final point in points.where((point) => !point.isShielded)) {
@@ -95,6 +133,10 @@ class AtlasVectorPainter extends CustomPainter {
       final iconScale = radius / 9;
       canvas.scale(iconScale);
       icon.paint(canvas, Offset(-icon.width / 2, -icon.height / 2));
+      if (point.isMissable && !point.isCompleted) {
+        // Canvas units are scaled by `radius / 9` here.
+        paintAtlasMissableDiamond(canvas, const Offset(7, -7), 5);
+      }
       canvas.restore();
     }
 

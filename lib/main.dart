@@ -12,6 +12,7 @@ import 'screens/codex_screen.dart';
 import 'screens/progress_screen.dart';
 import 'screens/profile_screen.dart';
 import 'theme/atlas_theme.dart';
+import 'widgets/common/atlas_bottom_nav.dart';
 import 'widgets/creator/streamer_crop_overlay.dart';
 import 'widgets/onboarding/atlas_onboarding_screen.dart';
 import 'widgets/trophies/trophy_banner_overlay.dart';
@@ -104,12 +105,6 @@ class AtlasShell extends StatefulWidget {
 }
 
 class _AtlasShellState extends State<AtlasShell> {
-  static const _tabs = [
-    ('ATLAS', Icons.map_outlined),
-    ('CODEX', Icons.menu_book_outlined),
-    ('CHECKLISTE', Icons.task_alt),
-    ('STUDIO', Icons.tune),
-  ];
   int _currentIndex = 0;
   int _focusRequest = 0;
   String? _target;
@@ -172,56 +167,16 @@ class _AtlasShellState extends State<AtlasShell> {
           if (!(streaming && _currentIndex == 0) &&
               MediaQuery.viewInsetsOf(context).bottom == 0)
             Positioned(
-              left: 12, right: 12, bottom: 10,
-              child: SafeArea(
-                top: false,
-                child: Center(
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 540),
-                    height: 66,
-                    decoration: BoxDecoration(
-                      color: AtlasColors.glass,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AtlasColors.accent.withValues(alpha: .28)),
-                    ),
-                    child: Row(
-                      children: [
-                        for (final (i, tab) in _tabs.indexed)
-                          Expanded(
-                            child: Semantics(
-                              selected: _currentIndex == i,
-                              button: true,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(24),
-                                onTap: () => _switch(i),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(tab.$2, size: 21, color: _color(i)),
-                                    const SizedBox(height: 5),
-                                    Text(tab.$1,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: _color(i), fontSize: 10,
-                                          fontWeight: FontWeight.w700),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AtlasBottomNav(
+                currentIndex: _currentIndex,
+                onSelected: _switch,
               ),
             ),
         ],
       ),
     );
   }
-
-  Color _color(int index) =>
-      _currentIndex == index ? AtlasColors.accent : AtlasColors.muted;
 }

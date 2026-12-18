@@ -1,3 +1,31 @@
+import 'atlas_pin.dart';
+
+/// Normalized category keys that name a real safehouse. The broader `stash`
+/// / `versteck` category also holds wrecks, yachts and underwater stations,
+/// so it only qualifies through an explicit `isSafehouse: true`.
+const atlasSafehouseCategoryKeys = {
+  'safehouse',
+  'safehouses',
+  'unterschlupf',
+  'unterschlüpfe',
+};
+
+final _nonSafehouseHint = RegExp(
+  r'unterwasser|underwater|wrack|wreck|yacht|jacht|boot\b|boat',
+);
+
+/// Strict allowlist for the `UNTERSCHLUPF` selector: an explicit
+/// `isSafehouse` flag wins; otherwise only a safehouse category key counts,
+/// and never for water-bound places.
+bool atlasIsSafehousePin(AtlasPin pin) {
+  final flag = pin.isSafehouse;
+  if (flag != null) return flag;
+  if (!atlasSafehouseCategoryKeys.contains(pin.category.trim().toLowerCase())) {
+    return false;
+  }
+  return !_nonSafehouseHint.hasMatch('${pin.id} ${pin.title}'.toLowerCase());
+}
+
 class AtlasSafehouse {
   const AtlasSafehouse({
     required this.id,

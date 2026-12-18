@@ -137,6 +137,7 @@ class WorldPackValidator {
         ],
         coordLocked: fields.coordLocked,
         verified: fields.verified,
+        isSafehouse: fields.isSafehouse,
       ));
     }
     final dropped = rawPins.length - pins.length;

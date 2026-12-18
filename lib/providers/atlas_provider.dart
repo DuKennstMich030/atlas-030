@@ -129,6 +129,7 @@ class AtlasState extends ChangeNotifier {
   AtlasPin? _selectedPin;
   Set<String> _hiddenCategories = const {};
   bool _missableOnly = false;
+  bool _hideCompleted = false;
   AtlasSpoilerLevel _mapSpoilerLevel = AtlasSpoilerLevel.hint;
   String? _districtFilter;
   String _query = '';
@@ -285,6 +286,14 @@ class AtlasState extends ChangeNotifier {
   Set<String> get hiddenCategories => Set.unmodifiable(_hiddenCategories);
   bool isCategoryVisible(String category) => !_hiddenCategories.contains(category);
   bool get missableOnly => _missableOnly;
+
+  /// „Erledigte ausblenden“: discovered places leave the map.
+  bool get hideCompleted => _hideCompleted;
+
+  /// Discovered places of the active pack; shared by the map's
+  /// `X / Y ENTDECKT` pill and the Checklist.
+  int get discoveredPinCount =>
+      _pins.where((pin) => _completedPinIds.contains(pin.id)).length;
   AtlasSpoilerLevel get mapSpoilerLevel =>
       _spoilerShieldEnabled ? _mapSpoilerLevel : AtlasSpoilerLevel.exact;
   Set<String> get _allCategories =>
@@ -410,7 +419,13 @@ class AtlasState extends ChangeNotifier {
       missableOnly: _missableOnly,
     );
 
-  List<AtlasPin> get searchResults => _currentSearch.visiblePins;
+  List<AtlasPin> get searchResults {
+    final visible = _currentSearch.visiblePins;
+    if (!_hideCompleted) return visible;
+    return List.unmodifiable(
+      visible.where((pin) => !_completedPinIds.contains(pin.id)),
+    );
+  }
 
   List<AtlasPin> get visiblePins => searchResults;
 
@@ -866,6 +881,12 @@ class AtlasState extends ChangeNotifier {
     final hidden = {..._hiddenCategories};
     if (!hidden.remove(category)) hidden.add(category);
     _hiddenCategories = Set.unmodifiable(hidden);
+    notifyListeners();
+  }
+
+  void setHideCompleted(bool value) {
+    if (_hideCompleted == value) return;
+    _hideCompleted = value;
     notifyListeners();
   }
 

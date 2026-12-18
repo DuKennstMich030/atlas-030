@@ -34,6 +34,7 @@ class AtlasMapPoint {
     this.isRadar = false,
     this.isCompleted = false,
     this.isShielded = false,
+    this.isMissable = false,
   });
 
   final String id;
@@ -49,6 +50,9 @@ class AtlasMapPoint {
 
   /// Drawn as a search circle; [x]/[y] are then the circle center.
   final bool isShielded;
+
+  /// `VERPASSBAR` entries carry a crimson-amber diamond.
+  final bool isMissable;
 }
 
 /// A region name drawn at a constant screen size; [rect] is in screen
@@ -213,6 +217,7 @@ AtlasMapPoint projectAtlasPin(
     isRadar: isRadar,
     isCompleted: isCompleted,
     isShielded: isShielded,
+    isMissable: pin.missable,
   );
 }
 

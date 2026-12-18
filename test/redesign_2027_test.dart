@@ -12,6 +12,7 @@ import 'package:atlas_030/screens/profile_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/map_image_store.dart';
 import 'package:atlas_030/theme/atlas_theme.dart';
+import 'package:atlas_030/widgets/common/atlas_bottom_nav.dart';
 import 'package:atlas_030/widgets/creator/share_card_canvas.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_crop_overlay.dart';
@@ -180,15 +181,10 @@ void main() {
       of: find.byType(CodexScreen),
       matching: find.byType(CustomScrollView),
     );
-    final nav = find.ancestor(
-      of: find.widgetWithText(InkWell, 'CODEX'),
-      matching: find.byWidgetPredicate(
-        (widget) => widget is Container && widget.constraints?.maxHeight == 66,
-      ),
-    );
-    final navRect = tester.getRect(nav);
-    expect(navRect.height, 66);
-    expect(navRect.bottom, 780 - bottomInset - 10);
+    final navRect = tester.getRect(find.byKey(AtlasBottomNav.navKey));
+    // Docked to the bottom edge; the bar itself extends under the inset.
+    expect(navRect.height, kBottomNavHeight + bottomInset);
+    expect(navRect.bottom, 780);
     expect(tester.getRect(codex).bottom, 780);
     final codexClearance = tester.widget<CustomScrollView>(codex).slivers.last;
     expect(codexClearance, isA<SliverPadding>());
@@ -200,8 +196,8 @@ void main() {
     final studioPadding = tester.widget<ListView>(studio).padding!;
     for (final padding in [codexPadding, studioPadding]) {
       final bottom = padding.resolve(TextDirection.ltr).bottom;
-      expect(bottom, kFloatingNavClearance + bottomInset);
-      expect(bottom - bottomInset, greaterThanOrEqualTo(104));
+      expect(bottom, kBottomNavClearance + bottomInset);
+      expect(bottom - bottomInset, greaterThanOrEqualTo(kBottomNavHeight));
     }
 
     final notes = find.widgetWithText(TextField, 'Meine Notizen');

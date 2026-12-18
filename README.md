@@ -32,9 +32,12 @@ folgen dem Beispiel im mitgelieferten Paket. Der Import ist auf 5 MiB begrenzt. 
 Prüfsumme ist FNV-1a-32 über das normalisierte, kompakte UTF-8-JSON ohne
 `checksum`; sie ist keine Signatur.
 
-Für eigene Pakete nutzt die Kartenauswahl Orte der Kategorie `stash`,
-`Versteck`, `Unterschlupf` oder `safehouse` sowie Pins, deren `reward` mit
-`Fahrzeug` beginnt. Das aktuelle Paketformat enthält keine Fahrzeuggeschwindigkeiten;
+Die Auswahl **Unterschlupf** folgt einer strikten Positivliste
+(`atlasIsSafehousePin`): Ein Ort zählt nur mit `"isSafehouse": true` oder mit
+der Kategorie `safehouse` bzw. `Unterschlupf`/`Unterschlüpfe`. Die breitere
+Kategorie `stash`/`Versteck` braucht immer das explizite Flag;
+Unterwasser-Stationen, Schiffswracks und Yachten zählen nie als Unterschlupf.
+Die Fahrzeugauswahl nutzt Pins, deren `reward` mit `Fahrzeug` beginnt. Das aktuelle Paketformat enthält keine Fahrzeuggeschwindigkeiten;
 für diese Fahrzeuge bleibt die Fahrzeit daher unbekannt.
 
 **Weltpakete** findest du im **Studio**.
@@ -57,6 +60,21 @@ Paket; Löschen stellt das Original wieder her. Beim Start bereinigt der
 Pakete, Fortschritt, Routen und Tagesjagden unbekannter Pakete sowie
 veraltete Weltthemen. Gespeicherte Orte werden strikt über `packId:itemId`
 dedupliziert.
+
+Die Karte belegt den Großteil des Bildschirms. Oben links zeigt die Pille
+`X / Y ENTDECKT` denselben Stand wie die **Checkliste**; oben rechts öffnet
+`🛡 Kap. X` die Story-Shield-Kapitelwahl. Das **Radar** unten ist zunächst
+eine Zeile mit dem nächsten Ziel und seiner Entfernung; **Route & Filter**
+klappt Unterschlupf, Fahrzeug, Route und Kartenfilter aus (180 ms). Das
+Augensymbol in der Kartenleiste blendet erledigte Orte aus. **Entdeckt**
+markiert lautlos mit einem kurzen Haptik-Klick, ohne Hinweisleiste.
+`VERPASSBAR`-Orte tragen eine karmin-bernsteinfarbene Raute, der gewählte
+Such-Kreis pulsiert golden.
+
+Die untere Navigation (`ATLAS | CODEX | CHECKLISTE | STUDIO`) ist eine
+undurchsichtige Leiste in `#070609` mit 1 px Oberkante `#2A2218`. Listen
+halten unten `MediaQuery.paddingOf(context).bottom + 84` frei
+(`atlasNavScrollPadding`).
 
 Orte können optional `spoilerHint` und `safeCode` enthalten. Das
 **Spoiler-Schild** unten rechts auf der Karte wechselt zwischen
@@ -90,9 +108,16 @@ LEONIDA KEYS, GRASSRIVERS, PORT GELLHORN, AMBROSIA und MOUNT KALAGA; bis 2,0×
 werden sie ausgeblendet. Überlappende Namen fallen über ein 2D-Kollisionsraster
 weg.
 
-Der Codex nutzt `assets/images/heroes/home_bg_2027.jpg` oder einen dunklen
-Verlauf. `assets/images/icon/app_icon_1024.png` ist nur für die Icon-Erzeugung
-beim Build bestimmt. Bezirksvorschauen zeigen Ausschnitte der aktiven Karte.
+Codex-Kopf, Willkommensbildschirm und 9:16-Share-Card zeigen
+`assets/images/home_bg_2027_v2.jpg` unter dunklen Verläufen; fehlt die Datei,
+folgen `assets/images/heroes/home_bg_2027.jpg` und ein Verlauf. Die
+Creator-Karte im Studio zeigt `assets/images/creator_m_2027.png` und sonst
+das ATLAS-Emblem. Das Launcher-Icon stammt aus
+`assets/images/app_icon_2027.png` (Android-`mipmap-*`, adaptiver Vordergrund
+`assets/images/icon/app_icon_2027_foreground.png` auf `#070609`, iOS sowie
+`web/icons/` und `favicon.png`). Vor `dart run flutter_launcher_icons` prüft
+`python3 tool/check_brand_assets.py` Existenz und PNG-/JPEG-Kopfbytes und
+bricht bei fehlenden Dateien oder `.png.jpg`-Duplikaten ab. Bezirksvorschauen zeigen Ausschnitte der aktiven Karte.
 Der **Story-Shield** im Codex begrenzt die Anzeige auf Kapitel 1–5.
 **Auf Karte zeigen** setzt Kartenfilter zurück und öffnet den Ort.
 Bei festen Codes oder Code-Pools prüft **Tresor knacken** die Eingabe lokal.

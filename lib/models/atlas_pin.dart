@@ -29,6 +29,7 @@ class AtlasPin {
     this.searchAliases = const [],
     this.coordLocked = false,
     this.verified = true,
+    this.isSafehouse,
   });
 
   final String id;
@@ -67,6 +68,10 @@ class AtlasPin {
 
   /// `false` for unconfirmed community entries; they never count for 100 %.
   final bool verified;
+
+  /// Explicit `isSafehouse` flag; `null` when the pack does not set it.
+  /// See `atlasIsSafehousePin` for the strict `Unterschlupf` allowlist.
+  final bool? isSafehouse;
 
   /// v2 `code`; identical to [safeCode].
   String get code => safeCode;
@@ -138,6 +143,7 @@ class AtlasPin {
       searchAliases: fields.searchAliases,
       coordLocked: fields.coordLocked,
       verified: fields.verified,
+      isSafehouse: fields.isSafehouse,
     );
   }
 
@@ -165,6 +171,7 @@ class AtlasPin {
         if (searchAliases.isNotEmpty) 'searchAliases': searchAliases,
         if (coordLocked) 'coord_locked': true,
         if (!verified) 'verified': false,
+        if (isSafehouse case final flag?) 'isSafehouse': flag,
       };
 
   static String _optional(Map<String, Object?> json, String key) {
@@ -211,6 +218,7 @@ class AtlasPinV2Fields {
     this.searchAliases = const [],
     this.coordLocked = false,
     this.verified = true,
+    this.isSafehouse,
   });
 
   final String code;
@@ -223,6 +231,7 @@ class AtlasPinV2Fields {
   final List<String> searchAliases;
   final bool coordLocked;
   final bool verified;
+  final bool? isSafehouse;
 
   static const maxAliases = 12;
 
@@ -280,6 +289,9 @@ class AtlasPinV2Fields {
       }.take(maxAliases)),
       coordLocked: _flag(json, 'coord_locked', _flag(json, 'coordLocked', false)),
       verified: _flag(json, 'verified', true),
+      isSafehouse: json['isSafehouse'] == null
+          ? null
+          : _flag(json, 'isSafehouse', false),
     );
   }
 

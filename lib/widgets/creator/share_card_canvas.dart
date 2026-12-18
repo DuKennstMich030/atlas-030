@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/companion/sharing/share_card_models.dart';
 import '../../config/app_config.dart';
 import '../../theme/atlas_theme.dart';
+import '../common/atlas_artwork_view.dart';
 
 /// Geometry of the 360 × 640 dp card, exported at 3× as 1080 × 1920 px.
 ///
@@ -42,6 +43,10 @@ class ShareCardCanvas extends StatelessWidget {
   static const playerBadgeKey = ValueKey('share-card-player');
   static const ringKey = ValueKey('share-card-ring');
   static const spotCardKey = ValueKey('share-card-spot');
+  static const backdropKey = ValueKey('share-card-backdrop');
+
+  /// Decode width of the 2027 backdrop: the 1080 px export width.
+  static const backdropCacheWidth = 1080;
 
   final ShareCardData data;
 
@@ -69,6 +74,32 @@ class ShareCardCanvas extends StatelessWidget {
                   child: CustomPaint(
                     painter: ShareCardBackdropPainter(
                       accent: data.themeAccentColor,
+                    ),
+                  ),
+                ),
+                // 2027 key art over the vector night sea; the painter stays
+                // visible whenever the asset is missing or still decoding.
+                const Positioned.fill(
+                  child: AtlasArtworkView(
+                    key: backdropKey,
+                    assetPath: AppConfig.heroArtwork2027,
+                    cacheWidth: backdropCacheWidth,
+                    fallbackBuilder: atlasNoArtwork,
+                  ),
+                ),
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0, .45, 1],
+                        colors: [
+                          Color(0xD9070709),
+                          Color(0x99070709),
+                          Color(0xF2070709),
+                        ],
+                      ),
                     ),
                   ),
                 ),
