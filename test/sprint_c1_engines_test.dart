@@ -10,6 +10,7 @@ import 'package:atlas_030/core/companion/trophies/trophy_notification_queue.dart
 import 'package:atlas_030/core/companion/world_pack/world_pack_engine.dart';
 import 'package:atlas_030/core/companion/world_pack/world_pack_validator.dart';
 import 'package:atlas_030/models/atlas_pin.dart';
+import 'package:atlas_030/models/atlas_schema.dart';
 import 'package:atlas_030/services/data_sanitizer.dart';
 import 'package:atlas_030/services/schema_migration_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -251,7 +252,7 @@ void main() {
         'null',
         '{',
         '[]',
-        jsonEncode({..._pack(), 'schemaVersion': 'world_pack_v2'}),
+        jsonEncode({..._pack(), 'schemaVersion': 'world_pack_v3'}),
         jsonEncode({..._pack(), 'districts': true}),
         jsonEncode({..._pack(), 'pins': [_pin, _pin]}),
         jsonEncode({..._pack(), 'safeCodes': [null]}),
@@ -269,6 +270,59 @@ void main() {
       final source = jsonEncode({..._pack(), 'title': 'ü' * (5 * 1024 * 512)});
       expect(source.length, lessThan(WorldPackValidator.maxBytes));
       expect(validator.validate(source).errors.single, contains('5 MiB'));
+    });
+
+    test('migrates v1 pins and preserves leading-zero codes in v2 exports', () {
+      final result = validator.validateDecoded({
+        ..._pack(),
+        'pins': [{..._pin, 'missable': true, 'chapterMin': 3, 'safeCode': '0104'}],
+        'safeCodes': [
+          {'id': 'c01', 'title': 'Hafenschließfach', 'district': 'Nordhafen', 'code': '0104'},
+        ],
+      });
+      expect(result.errors, isEmpty);
+      expect(result.migratedFrom, atlasSchemaV1);
+      final pack = result.pack!;
+      final pin = pack.pins.single;
+      expect(pin.id, _pin['id']);
+      expect((pin.x, pin.y), (.25, .75));
+      expect(pin.chapterMin, 3);
+      expect(pin.availabilityType, AtlasAvailabilityType.chapterLimited);
+      expect(pin.lockTrigger, AtlasLockTrigger.onCutoffComplete);
+      expect(pin.codeType, AtlasCodeType.static);
+      expect(pin.coordLocked, isTrue);
+
+      final exported = pack.exportJson();
+      expect(exported, contains('"schemaVersion": "world_pack_v2"'));
+      expect(exported, isNot(contains('"safeCode"')));
+      final reimported = validator.validate(exported);
+      expect(reimported.errors, isEmpty);
+      expect(reimported.migratedFrom, isNull);
+      expect(reimported.pack!.pins.single.code, '0104');
+      expect(reimported.pack!.safeCodes.single.code, '0104');
+      expect(reimported.pack!.exportJson(), exported);
+    });
+
+    test('v2 preserves locked coordinates at both bounds and drops invalid ones', () {
+      const locked = {..._pin, 'coord_locked': true};
+      final result = validator.validateDecoded({
+        ..._pack(),
+        'schemaVersion': atlasSchemaV2,
+        'pins': [
+          {...locked, 'id': 'min', 'x': 0.0, 'y': 0.0},
+          {...locked, 'id': 'max', 'x': 1.0, 'y': 1.0},
+          {...locked, 'id': 'low-x', 'x': -0.0001},
+          {...locked, 'id': 'high-x', 'x': 1.0001},
+          {...locked, 'id': 'low-y', 'y': -0.0001},
+          {...locked, 'id': 'high-y', 'y': 1.0001},
+        ],
+      });
+      expect(result.errors, isEmpty);
+      expect(result.droppedPinCount, 4);
+      expect(
+        result.pack!.pins.map((pin) => (pin.id, pin.x, pin.y, pin.coordLocked)),
+        [('min', 0.0, 0.0, true), ('max', 1.0, 1.0, true)],
+      );
     });
 
     test('drops non-finite, malformed and out-of-bounds coordinates only', () {
@@ -344,9 +398,10 @@ void main() {
     test('exports deterministic formatted JSON with a UTF-8 FNV-1a checksum', () async {
       final engine = WorldPackEngine(await _preferences());
       final result = await engine.installPack(jsonEncode(_pack()));
-      expect(result.pack?.checksum, '76a024e4');
+      expect(result.pack?.legacyChecksum, '76a024e4');
+      final checksum = result.pack!.checksum;
       final exported = engine.exportPack('coast_030')!;
-      expect(exported, contains('\n  "checksum": "76a024e4"'));
+      expect(exported, contains('\n  "checksum": "$checksum"'));
       expect(validator.validate(exported).isValid, isTrue);
       expect(engine.exportPack('coast_030'), exported);
       final changed = exported.replaceFirst('Laternenpier', 'Nordhafen');

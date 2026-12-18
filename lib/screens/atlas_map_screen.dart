@@ -14,7 +14,7 @@ import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/atlas_map_palette.dart';
 import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -591,7 +591,7 @@ class _AtlasMapCanvasState extends State<_AtlasMapCanvas>
     final end = Matrix4.identity()
       ..setTranslationRaw(translate(center.dx, width, viewport.width),
           translate(center.dy, height, viewport.height), 0)
-      ..scale(targetScale);
+      ..scaleByDouble(targetScale, targetScale, targetScale, 1);
     _zoomAnimation = Matrix4Tween(begin: begin, end: end).animate(
       _zoomController.drive(CurveTween(curve: Curves.easeOutCubic)),
     );
@@ -1631,7 +1631,7 @@ class _CompactSelector<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<String>(
-        value: value ?? '',
+        initialValue: value ?? '',
         isExpanded: true,
         decoration: InputDecoration(
           labelText: label,

@@ -6,7 +6,7 @@ Verbindung mit Spieleherstellern oder Markeninhabern.
 
 ## Entwicklung
 
-Vorausgesetzt wird Flutter 3.27 oder neuer. Plattformverzeichnisse werden bei
+Vorausgesetzt wird Flutter 3.50 oder neuer. Plattformverzeichnisse werden bei
 Bedarf lokal erzeugt und nicht versioniert:
 
 ```sh
@@ -14,7 +14,7 @@ flutter create --org com.dukennstmich030 --project-name atlas_030 --platforms=an
 rm -f test/widget_test.dart
 python3 tool/apply_platform_bridge.py android
 flutter pub get
-flutter analyze --no-fatal-infos
+flutter analyze
 flutter test
 ```
 

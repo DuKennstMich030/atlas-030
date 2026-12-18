@@ -16,7 +16,7 @@ import 'package:atlas_030/widgets/creator/share_card_canvas.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_crop_overlay.dart';
 import 'package:atlas_030/widgets/creator/streamer_hud_toggle.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

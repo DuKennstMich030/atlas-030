@@ -9,7 +9,7 @@ import 'package:atlas_030/services/atlas_search_engine.dart';
 import 'package:atlas_030/services/atlas_world_settings.dart';
 import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

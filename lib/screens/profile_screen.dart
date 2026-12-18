@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -166,7 +166,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 20),
           const Text('STORY-SHIELD', style: _sectionStyle),
           DropdownButtonFormField<int>(
-            value: state.chapters.isEmpty ? null : state.activeChapter,
+            initialValue: state.chapters.isEmpty ? null : state.activeChapter,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Angezeigtes Kapitel'),
             items: [

@@ -174,7 +174,7 @@ jobs:
             sed 's/^  ios: true$/  ios: false/' pubspec.yaml > "$RUNNER_TEMP/icons.yaml"
             dart run flutter_launcher_icons -f "$RUNNER_TEMP/icons.yaml"
           fi
-          flutter analyze --no-fatal-infos
+          flutter analyze
           flutter test
           retry flutter build apk --release --target-platform android-arm64
 

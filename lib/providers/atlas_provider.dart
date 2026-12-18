@@ -704,7 +704,9 @@ class AtlasState extends ChangeNotifier {
 
   void setViewportCenter(double x, double y) {
     if ((x - _viewportCenterX).abs() < 0.02 &&
-        (y - _viewportCenterY).abs() < 0.02) return;
+        (y - _viewportCenterY).abs() < 0.02) {
+      return;
+    }
     _viewportCenterX = x.clamp(0.0, 1.0).toDouble();
     _viewportCenterY = y.clamp(0.0, 1.0).toDouble();
     if (activeSafehouse == null) notifyListeners();

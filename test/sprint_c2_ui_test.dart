@@ -7,14 +7,13 @@ import 'package:atlas_030/core/companion/trophies/atlas_audio_hook.dart';
 import 'package:atlas_030/core/companion/trophies/trophy_models.dart';
 import 'package:atlas_030/core/companion/trophies/trophy_notification_queue.dart';
 import 'package:atlas_030/main.dart';
-import 'package:atlas_030/models/atlas_pin.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
 import 'package:atlas_030/widgets/daily_hunt/daily_hunt_hud_card.dart';
 import 'package:atlas_030/widgets/trophies/trophy_banner_overlay.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -319,7 +318,8 @@ void main() {
       tester.view.physicalSize = const Size(360, 780);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final state = await _loadState();
+      final state = (await tester.runAsync(_loadState))!;
+      addTearDown(state.dispose);
       await tester.pumpWidget(
         ChangeNotifierProvider<AtlasState>.value(
           value: state,
@@ -346,6 +346,7 @@ void main() {
       );
 
       final hunt = state.dailyHuntState;
+      expect(hunt.tasks, hasLength(3));
       expect(find.text('TÄGLICHE JAGD'), findsOneWidget);
       expect(find.text('0 / 3'), findsOneWidget);
       expect(find.text('0T Serie'), findsOneWidget);
@@ -353,6 +354,7 @@ void main() {
       for (final task in hunt.tasks) {
         final tile = find.byKey(ValueKey('daily-hunt-task-${task.id}'));
         expect(tile, findsOneWidget);
+        expect(tester.widget<Tooltip>(tile).message, task.descriptionDe);
         expect(
           find.descendant(of: tile, matching: find.text('+${task.xpReward} XP')),
           findsOneWidget,
@@ -376,6 +378,7 @@ void main() {
       await tester.pump();
 
       expect(state.explorerXp, greaterThan(xpBefore));
+      expect(_taskOf(state.dailyHuntState, explore.type).currentValue, 1);
       expect(
         find.descendant(
           of: exploreTile,
@@ -389,8 +392,8 @@ void main() {
       expect(hudRect.left, greaterThanOrEqualTo(0));
       expect(hudRect.right, lessThanOrEqualTo(360));
       expect(tester.takeException(), isNull);
-      await state.flushPendingSaves();
-    });
+      await tester.runAsync(state.flushPendingSaves);
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     testWidgets('HUD shows the clock anomaly notice and keeps the watermark',
         (tester) async {

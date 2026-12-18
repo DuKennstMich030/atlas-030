@@ -78,7 +78,7 @@ jobs:
             done
           }
           retry flutter pub get
-          flutter analyze --no-fatal-infos
+          flutter analyze
           flutter test
           retry flutter build web --release --base-href /atlas-030/
 
