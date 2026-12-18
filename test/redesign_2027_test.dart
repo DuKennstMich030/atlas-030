@@ -89,10 +89,10 @@ void main() {
     expect(fnv1a32(projection), 0xa63a3018);
     expect(state.codes, hasLength(59));
     expect(state.sections.toSet(), containsAll([
-      'Charaktere', 'Fahrzeuge & Waffen', 'Wildtiere', 'Easter Eggs', 'Radio',
+      'Charaktere', 'Fahrzeuge', 'Waffen', 'Wildtiere', 'Geheimnisse', 'Radio',
     ]));
     expect(state.sections, isNot(contains('Fremde & Freaks')));
-    expect(state.searchCatalog('Figuren Lucia').visibleEntries, isNotEmpty);
+    expect(state.searchCatalog('Charaktere Lucia').visibleEntries, isNotEmpty);
     expect(state.searchCatalog('Waffen Kalinga').visibleEntries, isNotEmpty);
     expect(state.searchCatalog('031462').visibleEntries, isEmpty);
   });
@@ -408,7 +408,9 @@ void main() {
     }));
     expect(result.isValid, isTrue);
     await state.switchWorldPack('mini');
-    expect(state.sections, ['Läden & Immobilien']);
+    expect(state.sections, [
+      'Verdeckte Operationen', 'Zufällige Ereignisse', 'Sammelkarten', 'Läden & Immobilien',
+    ]);
     expect(state.mapSafehouses, isEmpty);
     expect(state.mapVehicles, isEmpty);
     expect(state.notes, isEmpty);

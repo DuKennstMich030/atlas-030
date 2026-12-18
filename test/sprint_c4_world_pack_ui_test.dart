@@ -128,8 +128,8 @@ void main() {
     state.setActiveVehicle('vh_declasse_tulip');
     expect(state.activeVehicle?.name, 'Declasse Tulip');
     expect(state.mapSafehouses.map((house) => house.id),
-        contains('sf_iaa_black_site'));
-    state.setActiveSafehouse('sf_iaa_black_site');
+        contains('sf_frampton_bunker'));
+    state.setActiveSafehouse('sf_frampton_bunker');
     expect(state.activeSafehouse?.district, 'Mount Kalaga');
     state.setActiveVehicle(null);
     state.setActiveSafehouse(null);
@@ -176,7 +176,7 @@ void main() {
     await _tap(tester, find.byKey(const ValueKey('filter-only-safe')));
     expect(state.categoryFilter, 'safe');
     expect(state.searchResults, isNotEmpty);
-    expect(state.searchResults.every((pin) => pin.category == 'safe'), isTrue);
+    expect(state.searchResults.every((pin) => pin.taxonomyKey == 'safe'), isTrue);
     await _tap(
       tester,
       find.descendant(

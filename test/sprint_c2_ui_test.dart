@@ -358,7 +358,10 @@ void main() {
       for (final task in hunt.tasks) {
         final tile = find.byKey(ValueKey('daily-hunt-task-${task.id}'));
         expect(tile, findsOneWidget);
-        expect(tester.widget<Tooltip>(tile).message, task.descriptionDe);
+        expect(
+          find.descendant(of: tile, matching: find.byTooltip(task.descriptionDe)),
+          findsOneWidget,
+        );
         expect(
           find.descendant(of: tile, matching: find.text('+${task.xpReward} XP')),
           findsOneWidget,
