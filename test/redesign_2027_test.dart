@@ -177,9 +177,15 @@ void main() {
       of: find.byType(CodexScreen),
       matching: find.byType(CustomScrollView),
     );
-    final navTab = tester.getRect(find.widgetWithText(InkWell, 'CODEX'));
-    expect(navTab.height, 66);
-    expect(navTab.bottom, 780 - bottomInset - 10);
+    final nav = find.ancestor(
+      of: find.widgetWithText(InkWell, 'CODEX'),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Container && widget.constraints?.maxHeight == 66,
+      ),
+    );
+    final navRect = tester.getRect(nav);
+    expect(navRect.height, 66);
+    expect(navRect.bottom, 780 - bottomInset - 10);
     expect(tester.getRect(codex).bottom, 780);
     final codexClearance = tester.widget<CustomScrollView>(codex).slivers.last;
     expect(codexClearance, isA<SliverPadding>());
@@ -268,32 +274,35 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    await tester.pumpWidget(MaterialApp(theme: AtlasTheme.dark, home: const Scaffold()));
-    showPinDetails(tester.element(find.byType(Scaffold)), state, pin);
-    await tester.pumpAndSettle();
+    try {
+      await tester.pumpWidget(MaterialApp(theme: AtlasTheme.dark, home: const Scaffold()));
+      showPinDetails(tester.element(find.byType(Scaffold)), state, pin);
+      await tester.pumpAndSettle();
 
-    final label = find.text('Entdeckt');
-    expect(MediaQuery.textScalerOf(tester.element(label)).scale(10), 13);
-    for (final discovered in [false, true]) {
-      final text = tester.widget<Text>(label);
-      expect(text.maxLines, 1);
-      expect(text.softWrap, isFalse);
-      expect(text.overflow, TextOverflow.ellipsis);
-      final semanticLabel = discovered
-          ? 'Entdeckt – tippen zum Aufheben'
-          : 'Als entdeckt markieren';
-      expect(find.bySemanticsLabel(semanticLabel), findsOneWidget);
-      final toggle = tester.widgetList<Semantics>(
-        find.ancestor(of: label, matching: find.byType(Semantics)),
-      ).firstWhere((widget) => widget.properties.label == semanticLabel);
-      expect(toggle.properties.button, isTrue);
-      expect(toggle.properties.toggled, discovered);
-      expect(tester.takeException(), isNull);
-      await _tap(tester, label);
-      expect(state.completedPinIds.contains(pin.id), !discovered);
+      final label = find.text('Entdeckt');
+      expect(MediaQuery.textScalerOf(tester.element(label)).scale(10), 13);
+      for (final discovered in [false, true]) {
+        final text = tester.widget<Text>(label);
+        expect(text.maxLines, 1);
+        expect(text.softWrap, isFalse);
+        expect(text.overflow, TextOverflow.ellipsis);
+        final semanticLabel = discovered
+            ? 'Entdeckt – tippen zum Aufheben'
+            : 'Als entdeckt markieren';
+        expect(find.bySemanticsLabel(semanticLabel), findsOneWidget);
+        final toggle = tester.widgetList<Semantics>(
+          find.ancestor(of: label, matching: find.byType(Semantics)),
+        ).firstWhere((widget) => widget.properties.label == semanticLabel);
+        expect(toggle.properties.button, isTrue);
+        expect(toggle.properties.toggled, discovered);
+        expect(tester.takeException(), isNull);
+        await _tap(tester, label);
+        expect(state.completedPinIds.contains(pin.id), !discovered);
+      }
+      await state.flushPendingSaves();
+    } finally {
+      semantics.dispose();
     }
-    await state.flushPendingSaves();
   });
 
   testWidgets('Codex jump clears filters, selects the pin and syncs a solved safe',
