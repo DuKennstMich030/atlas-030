@@ -16,8 +16,27 @@ import 'widgets/creator/streamer_crop_overlay.dart';
 import 'widgets/onboarding/atlas_onboarding_screen.dart';
 import 'widgets/trophies/trophy_banner_overlay.dart';
 
+/// Light icons on a transparent, edge-to-edge system UI.
+final atlasSystemUiStyle = SystemUiOverlayStyle.light.copyWith(
+  statusBarColor: Colors.transparent,
+  systemNavigationBarColor: Colors.transparent,
+  systemNavigationBarDividerColor: Colors.transparent,
+  systemNavigationBarIconBrightness: Brightness.light,
+  systemNavigationBarContrastEnforced: false,
+);
+
+/// Portrait lock and edge-to-edge drawing. The engine keeps rendering at the
+/// display's native, adaptive refresh rate (60 Hz up to 120 Hz+ LTPO).
+Future<void> configureAtlasSystemUi() async {
+  if (kIsWeb) return;
+  await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(atlasSystemUiStyle);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await configureAtlasSystemUi();
   final state = AtlasState();
   await state.load();
   // Loaded after the atlas state so storage migrations have finished.
@@ -56,13 +75,16 @@ class AtlasApp extends StatelessWidget {
         theme: AtlasTheme.dark,
         // Trophy banners and the 9:16 crop guides float above every route
         // without blocking taps below.
-        builder: (context, child) => Stack(
-          fit: StackFit.expand,
-          children: [
-            if (child != null) child,
-            TrophyBannerOverlay(queue: state.trophyQueue),
-            const StreamerCropOverlay(),
-          ],
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: atlasSystemUiStyle,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (child != null) child,
+              TrophyBannerOverlay(queue: state.trophyQueue),
+              const StreamerCropOverlay(),
+            ],
+          ),
         ),
         home: Selector<AtlasState, bool>(
           selector: (_, state) => state.onboardingCompleted,

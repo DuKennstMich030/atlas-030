@@ -130,7 +130,7 @@ void main() {
       expect(label.overflow, TextOverflow.ellipsis);
     }
     await tester.pumpWidget(const MaterialApp(
-      home: CodexHero(asset: 'assets/images/heroes/missing.jpg'),
+      home: CodexHero(assets: ['assets/images/heroes/missing.jpg']),
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('hero-fallback')), findsOneWidget);

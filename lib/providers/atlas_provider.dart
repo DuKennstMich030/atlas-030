@@ -11,8 +11,10 @@ import '../core/companion/companion_data.dart';
 import '../core/companion/daily_hunt/daily_hunt_engine.dart';
 import '../core/companion/daily_hunt/daily_hunt_models.dart';
 import '../core/companion/daily_hunt/explorer_rank.dart';
+import '../core/companion/save_slots/save_slot_models.dart';
 import '../core/companion/trophies/trophy_models.dart';
 import '../core/companion/trophies/trophy_notification_queue.dart';
+import '../core/companion/world_pack/atlas_pack_indexer.dart';
 import '../core/companion/world_pack/world_pack_engine.dart';
 import '../core/companion/world_pack/world_pack_models.dart';
 import '../models/atlas_chapter.dart';
@@ -23,6 +25,7 @@ import '../models/atlas_pin.dart';
 import '../models/atlas_progress.dart';
 import '../models/atlas_safehouse.dart';
 import '../models/atlas_spoiler.dart';
+import '../models/atlas_taxonomy.dart';
 import '../models/atlas_vehicle.dart';
 import '../models/atlas_world_catalog.dart';
 import '../services/atlas_repository.dart';
@@ -38,8 +41,12 @@ export '../models/atlas_contract.dart';
 export '../models/atlas_gear.dart';
 export '../models/atlas_pin.dart';
 export '../models/atlas_progress.dart';
+export '../core/companion/save_slots/save_slot_models.dart';
+export '../core/companion/world_pack/atlas_pack_indexer.dart';
 export '../models/atlas_safehouse.dart';
+export '../models/atlas_schema.dart';
 export '../models/atlas_spoiler.dart';
+export '../models/atlas_taxonomy.dart';
 export '../models/atlas_vehicle.dart';
 export '../models/atlas_world_catalog.dart';
 
@@ -109,6 +116,10 @@ class AtlasState extends ChangeNotifier {
     storyEndings: const [],
   );
   AtlasSearchIndex? _searchIndex;
+  AtlasPackIndex _packIndex = AtlasPackIndex.empty;
+  AtlasSavePlan _savePlan = AtlasSavePlan.empty();
+  (AtlasPackIndex, int, Set<String>, List<AtlasPin>)? _nowOrNeverCache;
+  (AtlasPackIndex, int, List<String>)? _sectionsCache;
   Set<String> _completedPinIds = const {};
   Set<String> _completedContractIds = const {};
   Set<String> _completedTrophyIds = const {};
@@ -149,7 +160,77 @@ class AtlasState extends ChangeNotifier {
   String get worldSubtitle => activeWorldPack?.manifest.title ?? AppConfig.appSubtitle;
   Iterable<AtlasPin> get unlockedPins =>
       _pins.where((pin) => pin.chapterMin <= activeChapter);
-  List<String> get sections => unlockedPins.map((p) => p.section).toSet().toList();
+  /// Codex sections in taxonomy order, including the featured categories.
+  /// Cached per pack and chapter so `build()` never recomputes them.
+  List<String> get sections {
+    final cached = _sectionsCache;
+    if (cached != null && identical(cached.$1, _packIndex) && cached.$2 == activeChapter) {
+      return cached.$3;
+    }
+    final keys = {
+      for (final pin in unlockedPins) pin.taxonomyKey,
+      ...atlasFeaturedCategoryKeys,
+    }.toList()
+      ..sort(compareAtlasCategories);
+    final result = List<String>.unmodifiable(keys.map(atlasCategoryLabel).toSet());
+    _sectionsCache = (_packIndex, activeChapter, result);
+    return result;
+  }
+
+  /// O(1) lookup tables of the active pack, built once on load.
+  AtlasPackIndex get packIndex => _packIndex;
+
+  /// All pins of the same building or interior as [pin], including [pin].
+  List<AtlasPin> interiorSiblings(AtlasPin pin) => [
+        for (final sibling in _packIndex.interiorGroup(pin.interiorGroupId))
+          if (sibling.chapterMin <= activeChapter) sibling,
+      ];
+
+  /// „Jetzt noch holen“: open one-time interiors and chapter-limited entries
+  /// of the active Story-Shield chapter.
+  List<AtlasPin> get nowOrNeverPins {
+    final cached = _nowOrNeverCache;
+    if (cached != null &&
+        identical(cached.$1, _packIndex) &&
+        cached.$2 == activeChapter &&
+        identical(cached.$3, _completedPinIds)) {
+      return cached.$4;
+    }
+    final result = List<AtlasPin>.unmodifiable([
+      for (final pin in _packIndex.pins)
+        if (pin.availabilityType.isNowOrNever &&
+            pin.chapterMin == activeChapter &&
+            !_completedPinIds.contains(pin.id))
+          pin,
+    ]);
+    _nowOrNeverCache = (_packIndex, activeChapter, _completedPinIds, result);
+    return result;
+  }
+
+  /// 15-slot save plan and trading card sets of the active pack.
+  AtlasSavePlan get savePlan => _savePlan;
+
+  Future<bool> _writeSavePlan(AtlasSavePlan? next) async {
+    if (next == null || !_storageWritable) return false;
+    final id = activePackId;
+    _savePlan = next;
+    notifyListeners();
+    final prefs = await _preferencesLoader();
+    return prefs.setString(AppConfig.savePlanKey(id), next.encode());
+  }
+
+  /// „Speicherstand anlegen“ for [slot].
+  Future<bool> recordSaveSlot(int slot) =>
+      _writeSavePlan(_savePlan.record(slot, _clock()));
+
+  Future<bool> toggleSaveSlotLock(int slot) =>
+      _writeSavePlan(_savePlan.toggleLock(slot));
+
+  Future<bool> setSaveSlotNote(int slot, String note) =>
+      _writeSavePlan(_savePlan.setNote(slot, note));
+
+  Future<bool> toggleTradingCardSet(int set) =>
+      _writeSavePlan(_savePlan.toggleCardSet(set));
 
   void setSection(String? value) {
     _section = value;
@@ -208,7 +289,8 @@ class AtlasState extends ChangeNotifier {
   bool get missableOnly => _missableOnly;
   AtlasSpoilerLevel get mapSpoilerLevel =>
       _spoilerShieldEnabled ? _mapSpoilerLevel : AtlasSpoilerLevel.exact;
-  Set<String> get _allCategories => {for (final pin in _pins) pin.category};
+  Set<String> get _allCategories =>
+      {..._packIndex.categories, ...atlasFeaturedCategoryKeys};
   String? get districtFilter => _districtFilter;
   String get query => _query;
   int get activeChapter => _spoilerShieldEnabled ? _activeChapter : 5;
@@ -334,11 +416,15 @@ class AtlasState extends ChangeNotifier {
 
   List<AtlasPin> get visiblePins => searchResults;
 
-  List<String> get availableCategories => _sortedUnique(
-        _pins
-            .where((pin) => pin.chapterMin <= activeChapter)
-            .map((pin) => pin.category),
-      );
+  /// Filter drawer categories in taxonomy order, including the featured
+  /// categories even before a pack fills them.
+  List<String> get availableCategories => List.unmodifiable({
+        for (final key in _packIndex.categories)
+          if (_packIndex.byCategory(key).any((pin) => pin.chapterMin <= activeChapter))
+            key,
+        ...atlasFeaturedCategoryKeys,
+      }.toList()
+        ..sort(compareAtlasCategories));
 
   List<String> get availableDistricts =>
       _activeWorldPack?.districts ??
@@ -1012,6 +1098,10 @@ class AtlasState extends ChangeNotifier {
     _codes = pack.safeCodes;
     _activeVehicleId = _validVehicleId(_activeVehicleId, activeChapter);
     _activeSafehouseId = _validSafehouseId(_activeSafehouseId, activeChapter);
+    _packIndex = AtlasPackIndexer.build(_pins, _codes);
+    _savePlan = AtlasSavePlan.decode(
+      storage.read<String>(AppConfig.savePlanKey(pack.packId)),
+    );
     final validIds = _pins.map((pin) => pin.id).toSet();
     _completedPinIds = engine.completedPinIds.where(validIds.contains).toSet();
     _selectedPin = null;

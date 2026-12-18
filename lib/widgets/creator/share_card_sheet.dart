@@ -82,7 +82,7 @@ class ShareCardGeneratorSheet extends StatefulWidget {
   });
 
   static const entryLabelDe = '9:16 Share-Card';
-  static const spotEntryLabelDe = 'Als 9:16 Fundort-Card teilen';
+  static const spotEntryLabelDe = '9:16 Fundort-Card teilen';
   static const shareButtonLabelDe = '9:16 Card teilen (1080×1920)';
   static const renderingStatusDe = 'Card wird in 1080 × 1920 px gerendert …';
   static const sharedStatusDe = 'Teilen-Menü geöffnet.';

@@ -8,18 +8,22 @@ class AppConfig {
   static const creatorLinks = {
     'TikTok': 'https://www.tiktok.com/$creatorHandle',
     'Instagram': 'https://www.instagram.com/montana030dev/',
+    'Facebook': 'https://www.facebook.com/montana030dev',
     'Twitch': 'https://www.twitch.tv/montana030dev',
+    'YouTube': 'https://www.youtube.com/$creatorHandle',
     'Linktree': 'https://linktr.ee/montana030dev',
   };
   static const appVersion = '1.0.0';
   static const storageSchemaVersion = 9;
   static const maxRouteStops = 5;
-  static const legalContactName = '[PLATZHALTER]';
-  static const legalAddress = '[PLATZHALTER]';
   static const legalContactEmail = 'montana030.dev@web.de';
   static const legalImprint =
-      'Unabhängiges Fanprojekt ohne Verbindung zu Spieleverlagen. '
-      'Alle Marken gehören ihren jeweiligen Inhabern.';
+      'ATLAS 030 ist ein nicht-kommerzielles Community-Fanprojekt von '
+      '$creatorHandle. Es gibt keine Werbung, keine Käufe und kein Konto.';
+  static const legalDisclaimer =
+      'Unabhängiges Fanprojekt – nicht verbunden mit, unterstützt oder '
+      'genehmigt von Rockstar Games oder Take-Two Interactive. Alle '
+      'genannten Marken gehören ihren jeweiligen Inhabern.';
   static const legalPrivacyPolicy =
       'ATLAS 030 arbeitet vollständig offline. Fortschritt, Routen und '
       'Weltpakete bleiben lokal auf diesem Gerät; es gibt kein Konto, keine '
@@ -35,6 +39,18 @@ class AppConfig {
   /// the import checksum; the first one is the default world on a new start.
   static const bundledWorldPackAssets = ['assets/data/leonida_pack.json'];
   static const heroArtwork = 'assets/images/heroes/home_bg_2027.jpg';
+
+  /// 2027 key art. Optional: until the file is added, [heroArtwork] and then
+  /// a gradient are shown, so builds never depend on it.
+  static const heroArtwork2027 = 'assets/images/heroes/home_bg_2027_v2.jpg';
+
+  /// Hero artwork candidates, newest first.
+  static const heroArtworkChain = [heroArtwork2027, heroArtwork];
+
+  /// Launcher icon source for `flutter_launcher_icons`; CI falls back to
+  /// [appIconFallback] while the 2027 icon is missing.
+  static const appIcon2027 = 'assets/images/icon/app_icon_2027.png';
+  static const appIconFallback = 'assets/images/icon/app_icon_1024.png';
   static String notesKey(String packId) => 'atlas_notes__$packId';
   static String arsenalArtworkAsset(String assetKey) =>
       'assets/images/arsenal/$assetKey.webp';
@@ -73,6 +89,9 @@ class AppConfig {
   static const onboardingCompletedKey = 'atlas_onboarding_completed';
 
   static String packProgressKey(String packId) => 'atlas_pack_progress__$packId';
+
+  /// 15-slot save plan and trading card sets of a pack.
+  static String savePlanKey(String packId) => 'atlas_save_plan__$packId';
   static String packRouteKey(String packId) => packId == builtinPackId
       ? routePinIdsPreferenceKey
       : '${routePinIdsPreferenceKey}__$packId';

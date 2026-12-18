@@ -1,27 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../models/atlas_spoiler.dart';
+import '../../models/atlas_taxonomy.dart';
 import 'atlas_map_palette.dart';
 import 'map_geometry.dart';
 
-Color atlasPinCategoryColor(String category) => switch (category) {
-      'landmark' => const Color(0xFFFFC857),
-      'collectible' => const Color(0xFF76E0B5),
-      'intel' => const Color(0xFF8FBDFF),
-      'stash' => const Color(0xFFFF8F70),
-      'safe' => const Color(0xFFD8A8FF),
-      _ => AtlasMapPalette.text,
-    };
+Color atlasPinCategoryColor(String category) =>
+    atlasCategoryFor(category)?.color ?? AtlasMapPalette.text;
 
-IconData atlasPinCategoryIcon(String category) => switch (category) {
-      'landmark' => Icons.location_city,
-      'collectible' => Icons.diamond_outlined,
-      'intel' => Icons.lightbulb_outline,
-      'stash' => Icons.inventory_2_outlined,
-      'safe' => Icons.lock_outline,
-      'SAFEHOUSE' => Icons.home_rounded,
-      _ => Icons.place,
-    };
+IconData atlasPinCategoryIcon(String category) => category == 'SAFEHOUSE'
+    ? Icons.home_rounded
+    : atlasCategoryFor(category)?.icon ?? Icons.place;
 
 /// Pins, search circles, clusters and region names over the HD map. Every
 /// marker is inverse-scaled so it keeps its screen size while zooming.

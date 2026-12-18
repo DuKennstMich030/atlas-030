@@ -3,7 +3,9 @@ import 'dart:convert';
 import '../../../config/app_config.dart';
 import '../../../models/atlas_code.dart';
 import '../../../models/atlas_pin.dart';
+import '../../../models/atlas_schema.dart';
 import '../companion_data.dart';
+import 'world_pack_migrator.dart';
 import 'world_pack_models.dart';
 
 class WorldPackValidator {
@@ -29,11 +31,15 @@ class WorldPackValidator {
     }
   }
 
-  WorldPackValidationResult validateDecoded(Object? data, {bool trusted = false}) {
-    if (data is! Map<String, Object?> ||
-        data['schemaVersion'] != WorldPackManifest.schemaVersion) {
+  /// Accepts `world_pack_v1` (migrated on the fly) and `world_pack_v2`.
+  WorldPackValidationResult validateDecoded(Object? source, {bool trusted = false}) {
+    if (source is! Map<String, Object?> ||
+        !atlasSupportedSchemas.contains(source['schemaVersion'])) {
       return _error('Das Format des Weltpakets wird nicht unterstützt.');
     }
+    final migratedFrom =
+        source['schemaVersion'] == atlasSchemaV1 ? atlasSchemaV1 : null;
+    final data = const WorldPackMigrator().migrate(source);
     final packId = data['packId'];
     if (packId is! String || !isPackId(packId)) {
       return _error('Die Paket-ID muss 3 bis 48 Zeichen lang sein und darf '
@@ -49,6 +55,7 @@ class WorldPackValidator {
       version: _text(data['version'], 32),
       attribution: _text(data['attribution'], 512),
       themeAccentHex: _text(data['themeAccentHex'] ?? '#42D3C5'),
+      packChecksum: _optionalText(data['packChecksum'], 64),
     );
     if (manifest.title.isEmpty ||
         manifest.author.isEmpty ||
@@ -71,6 +78,7 @@ class WorldPackValidator {
 
     final pins = <AtlasPin>[];
     final ids = <String>{};
+    var conflicts = 0;
     for (final entry in rawPins) {
       if (entry is! Map<String, Object?>) continue;
       final id = _text(entry['id'], 80);
@@ -82,6 +90,8 @@ class WorldPackValidator {
       final district = _text(entry['district'], 80);
       final category = _text(entry['category'], 64);
       final chapter = entry['chapterMin'] ?? 1;
+      final availabilityRaw = entry['availabilityType'];
+      final availability = AtlasAvailabilityType.fromJson(availabilityRaw);
       if (x == null ||
           y == null ||
           title.isEmpty ||
@@ -89,9 +99,18 @@ class WorldPackValidator {
           category.isEmpty ||
           chapter is! int ||
           chapter < 1 ||
-          chapter > 5) {
+          chapter > 5 ||
+          (availabilityRaw != null && availability == null)) {
         continue;
       }
+      final AtlasPinV2Fields fields;
+      try {
+        fields = AtlasPinV2Fields.parse(entry);
+      } on FormatException {
+        conflicts++;
+        continue;
+      }
+      final missable = entry['missable'];
       pins.add(AtlasPin(
         id: id,
         title: title,
@@ -100,17 +119,33 @@ class WorldPackValidator {
         x: x,
         y: y,
         chapterMin: chapter,
-        missable: entry['missable'] == true,
+        missable: missable is bool ? missable : availability?.isMissable ?? false,
         tip: _text(entry['tip'], 512),
         reward: _text(entry['reward'], 256),
         spoilerHint: _text(entry['spoilerHint'], 512),
-        safeCode: _text(entry['safeCode'], 64),
+        safeCode: _text(fields.code, 64),
+        availabilityType: availability,
+        lockTrigger: fields.lockTrigger,
+        interiorGroupId: _optionalText(fields.interiorGroupId, 80),
+        reopensInChapter: fields.reopensInChapter,
+        codeType: fields.codeType,
+        countsFor100Percent: fields.countsFor100Percent,
+        trophyBlocker: fields.trophyBlocker,
+        searchAliases: [
+          for (final alias in fields.searchAliases)
+            if (_text(alias, 80) case final text when text.isNotEmpty) text,
+        ],
+        coordLocked: fields.coordLocked,
+        verified: fields.verified,
       ));
     }
     final dropped = rawPins.length - pins.length;
     final warnings = [
       if (dropped > 0)
         'Einige Orte haben ungültige Angaben oder Koordinaten.',
+      if (conflicts > 0)
+        'Einige Orte widersprechen sich bei Verfügbarkeit, Sperre oder Code '
+            'und wurden übersprungen.',
     ];
     if (pins.isEmpty) {
       return WorldPackValidationResult(
@@ -131,7 +166,12 @@ class WorldPackValidator {
       final code = _text(entry['code'], 64);
       final district = _text(entry['district'], 80);
       final chapter = entry['chapterMin'] ?? 1;
+      final typeRaw = entry['codeType'];
+      final type = AtlasCodeType.fromJson(typeRaw);
+      final aliases = entry['searchAliases'] ?? const <Object?>[];
       if (id.isEmpty ||
+          (typeRaw != null && type == null) ||
+          aliases is! List ||
           !codeIds.add(id) ||
           title.isEmpty ||
           code.isEmpty ||
@@ -148,6 +188,12 @@ class WorldPackValidator {
         district: district,
         chapterMin: chapter,
         hint: _text(entry['hint'], 512),
+        codeType: type,
+        interiorGroupId: _optionalText(entry['interiorGroupId'], 80),
+        searchAliases: [
+          for (final alias in aliases)
+            if (_text(alias, 80) case final text when text.isNotEmpty) text,
+        ],
       ));
     }
     final pack = WorldPackData(
@@ -158,14 +204,21 @@ class WorldPackValidator {
     );
     if (!trusted &&
         data.containsKey('checksum') &&
-        data['checksum'] != pack.checksum) {
+        data['checksum'] !=
+            (migratedFrom == null ? pack.checksum : pack.legacyChecksum)) {
       return _error('Die Prüfsumme des Weltpakets stimmt nicht überein.');
     }
     return WorldPackValidationResult(
       pack: pack,
       warnings: warnings,
       droppedPinCount: dropped,
+      migratedFrom: migratedFrom,
     );
+  }
+
+  static String? _optionalText(Object? value, int limit) {
+    final text = _text(value, limit);
+    return text.isEmpty ? null : text;
   }
 
   static String _text(Object? value, [int limit = 120]) {
