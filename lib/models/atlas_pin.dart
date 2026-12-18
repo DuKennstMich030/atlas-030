@@ -18,6 +18,7 @@ class AtlasPin {
     this.reward = '',
     this.spoilerHint = '',
     this.safeCode = '',
+    // Dart 3.13 private named parameter: callers pass `availabilityType:`.
     this._availabilityType,
     this.lockTrigger,
     this.interiorGroupId,
