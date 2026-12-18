@@ -18,6 +18,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 class AtlasMapScreen extends StatelessWidget {
+  static const _mapNavReserve = 88.0;
+
   const AtlasMapScreen({
     super.key,
     required this.isActive,
@@ -186,7 +188,7 @@ class AtlasMapScreen extends StatelessWidget {
             if (!clean && !keyboardOpen)
               const ColoredBox(
                 color: AtlasColors.background,
-                child: SizedBox(height: kFloatingNavClearance, width: double.infinity),
+                child: SizedBox(height: _mapNavReserve, width: double.infinity),
               ),
           ],
         ),
@@ -1240,11 +1242,34 @@ class _SelectedPinCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: onToggleCompleted,
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: Text(
-                        isCompleted ? 'Entdeckt' : 'Als entdeckt markieren',
+                    child: Semantics(
+                      container: true,
+                      excludeSemantics: true,
+                      button: true,
+                      enabled: true,
+                      toggled: isCompleted,
+                      label: isCompleted
+                          ? 'Entdeckt – tippen zum Aufheben'
+                          : 'Als entdeckt markieren',
+                      onTap: onToggleCompleted,
+                      child: FilledButton(
+                        onPressed: onToggleCompleted,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          backgroundColor: isCompleted
+                              ? AtlasColors.accent
+                              : Colors.transparent,
+                          foregroundColor: isCompleted
+                              ? AtlasColors.background
+                              : AtlasColors.accent,
+                          side: const BorderSide(color: AtlasColors.accent),
+                        ),
+                        child: const Text(
+                          'Entdeckt',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ),

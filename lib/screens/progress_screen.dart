@@ -623,12 +623,24 @@ class _WildlifeTab extends StatelessWidget {
                     ? null
                     : (_) => state.toggleWildlifeScanned(item.id),
                 title: Text(item.species),
-                subtitle: Text(
-                    '${item.district} · ${item.habitat} · ${item.rarity}'),
+                subtitle: Text(_joinUniqueMetadata([
+                  item.district,
+                  item.habitat,
+                  item.rarity,
+                ])),
               ),
             ),
           ),
       ],
     );
   }
+}
+
+String _joinUniqueMetadata(Iterable<String> fields) {
+  final seen = <String>{};
+  return fields
+      .expand((field) => field.split('·'))
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty && seen.add(part.toLowerCase()))
+      .join(' · ');
 }

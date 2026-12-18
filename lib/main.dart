@@ -156,7 +156,7 @@ class _AtlasShellState extends State<AtlasShell> {
                 child: Center(
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 540),
-                    height: kFloatingNavClearance - 22,
+                    height: 66,
                     decoration: BoxDecoration(
                       color: AtlasColors.glass,
                       borderRadius: BorderRadius.circular(24),
