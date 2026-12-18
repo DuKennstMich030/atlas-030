@@ -5,12 +5,10 @@ import 'package:provider/provider.dart';
 import '../config/app_config.dart';
 import '../providers/atlas_provider.dart';
 import '../providers/streamer_mode_provider.dart';
-import '../services/atlas_world_settings.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/creator/share_card_canvas.dart';
 import '../widgets/creator/streamer_hud_toggle.dart';
 import '../widgets/onboarding/atlas_onboarding_screen.dart';
-import '../widgets/world_scene_backdrop.dart';
 import 'atlas_widgets.dart';
 import 'code_list.dart';
 import 'session_timer_screen.dart';
@@ -34,21 +32,18 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _nameController;
-  late final TextEditingController _companionController;
   late final TextEditingController _notes;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController();
-    _companionController = TextEditingController();
     _notes = TextEditingController(text: context.read<AtlasState>().notes);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _companionController.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -64,18 +59,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         selection: TextSelection.collapsed(offset: state.playerName.length),
       );
     }
-    if (_companionController.text != state.activeCompanionName) {
-      _companionController.text = state.activeCompanionName;
-    }
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Studio'),
         actions: const [StreamerHudToggleButton()],
       ),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(18, 8, 18,
-            kFloatingNavClearance + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(
+          18, 8, 18, kFloatingNavClearance + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           const Text('OFFLINE · LOKAL AUF DIESEM GERÄT', style: _sectionStyle),
           SwitchListTile(
@@ -162,115 +154,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               onChanged: state.setPlayerName,
             ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _companionController,
-            maxLength: 24,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Name der Begleitperson',
-              prefixIcon: Icon(Icons.people_outline),
-            ),
-            onSubmitted: state.setActiveCompanionName,
-            onTapOutside: (_) {
-              state.setActiveCompanionName(_companionController.text);
-              FocusScope.of(context).unfocus();
-            },
-          ),
-          const SizedBox(height: 12),
-          const Text('DEIN EMBLEM', style: _sectionStyle),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final emblem in atlasAvatarEmblems)
-                ChoiceChip(
-                  avatar: Icon(_avatarIcon(emblem), size: 17),
-                  label: Text(emblem),
-                  selected: state.avatarEmblem == emblem,
-                  onSelected: (_) => state.setAvatarEmblem(emblem),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text('WELTTHEMA', style: _sectionStyle),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final theme in atlasWorldThemes)
-                ChoiceChip(
-                  label: Text(theme),
-                  selected: state.worldTheme == theme,
-                  onSelected: (_) => state.setWorldTheme(theme),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text('WETTEREFFEKT', style: _sectionStyle),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final effect in atlasWeatherEffects)
-                ChoiceChip(
-                  label: Text(effect),
-                  selected: state.weatherEffect == effect,
-                  onSelected: (_) => state.setWeatherEffect(effect),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Bewegte Szenen (Parallax)'),
-            value: state.movingScenes,
-            onChanged: state.setMovingScenes,
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: SizedBox(
-              height: 126,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  WorldSceneBackdrop(
-                    theme: state.worldTheme,
-                    weather: state.weatherEffect,
-                    isVisible: true,
-                    movingScenes: state.movingScenes,
-                  ),
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AtlasColors.glass,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: .18),
-                        ),
-                      ),
-                      child: Text(
-                        '${StreamerModeProvider.resolvePlayerName(state.playerName, masked: streaming)} · ${state.worldTheme}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AtlasColors.text,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 20),
           const Text('STORY-SHIELD', style: _sectionStyle),
           DropdownButtonFormField<int>(
@@ -454,10 +337,3 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 }
-
-IconData _avatarIcon(String emblem) => switch (emblem) {
-      'Leuchtfeuer' => Icons.lightbulb_outline,
-      'Welle' => Icons.waves,
-      'Sternkarte' => Icons.auto_awesome,
-      _ => Icons.explore_outlined,
-    };

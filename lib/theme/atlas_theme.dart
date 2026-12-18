@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const kFloatingNavClearance = 88.0;
+const kFloatingNavClearance = 104.0;
 
 abstract final class AtlasColors {
   static const background = Color(0xFF070709);

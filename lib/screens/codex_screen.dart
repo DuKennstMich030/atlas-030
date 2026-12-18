@@ -43,6 +43,7 @@ class _CodexScreenState extends State<CodexScreen> {
         .toList();
     final matchingCodes = results.visibleEntries.map((e) => e.item).whereType<AtlasCode>();
     return SafeArea(
+      bottom: false,
       child: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -201,7 +202,12 @@ class _CodexScreenState extends State<CodexScreen> {
           if (pins.isEmpty && (matchingCodes.isEmpty || streaming ||
               (selected != null && selected != 'Tresor-Codes')))
             const SliverToBoxAdapter(child: Center(child: Text('Keine passenden Einträge.'))),
-          const SliverToBoxAdapter(child: SizedBox(height: kFloatingNavClearance)),
+          SliverPadding(
+            padding: EdgeInsets.only(
+              bottom: kFloatingNavClearance + MediaQuery.paddingOf(context).bottom,
+            ),
+            sliver: const SliverToBoxAdapter(),
+          ),
         ],
       ),
     );

@@ -96,7 +96,8 @@ beim Build bestimmt. Bezirksvorschauen zeigen Ausschnitte der aktiven Karte.
 Der **Story-Shield** im Codex begrenzt die Anzeige auf Kapitel 1–5.
 **Auf Karte zeigen** setzt Kartenfilter zurück und öffnet den Ort.
 Bei festen Codes oder Code-Pools prüft **Tresor knacken** die Eingabe lokal.
-Bei variablen Kombinationen markierst du den Fund selbst.
+Bei variablen Kombinationen markierst du den Fund im Detailblatt über
+**Entdeckt**. Erneutes Tippen hebt die Markierung auf.
 
 ## Creator-Werkzeuge
 

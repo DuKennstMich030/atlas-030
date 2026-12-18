@@ -11,6 +11,7 @@ import 'package:atlas_030/screens/codex_screen.dart';
 import 'package:atlas_030/screens/profile_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/map_image_store.dart';
+import 'package:atlas_030/theme/atlas_theme.dart';
 import 'package:atlas_030/widgets/creator/share_card_canvas.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_crop_overlay.dart';
@@ -32,12 +33,16 @@ Future<AtlasState> _load() async {
   return state;
 }
 
-Future<void> _mount(WidgetTester tester, AtlasState state,
-    {StreamerModeProvider? streamer}) async {
+void _setViewport(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(360, 780);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+}
+
+Future<void> _mount(WidgetTester tester, AtlasState state,
+    {StreamerModeProvider? streamer, Size size = const Size(360, 780)}) async {
+  _setViewport(tester, size);
   await tester.pumpWidget(AtlasApp(state: state, streamerMode: streamer));
   await tester.pump();
 }
@@ -130,6 +135,165 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('hero-fallback')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Studio retains current sections without prototype controls',
+      (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(AppConfig.activeCompanionNamePreferenceKey, 'Küstenscout Lina');
+    final state = await _load();
+    await _mount(tester, state, size: const Size(360, 2000));
+    await _tap(tester, find.text('STUDIO'));
+
+    final studio = find.byType(ProfileScreen);
+    Finder studioText(Finder text) => find.descendant(of: studio, matching: text);
+    for (final label in [
+      'Name der Begleitperson', 'Küstenscout Lina', 'DEIN EMBLEM', 'DEIN EMBLEN',
+      'Kompass', 'Leuchtfeuer', 'Welle', 'Sternkarte', 'WELTTHEMA', 'Abendrot',
+      'Neonnacht', 'Lagune', 'Gewitter', 'WETTEREFFEKT', 'Glühwürmchen',
+      'Neon-Staub', 'Parallax',
+    ]) {
+      expect(studioText(find.textContaining(label)), findsNothing, reason: label);
+    }
+    for (final label in [
+      'Spielername', '9:16-Hilfslinien im Streamer-Modus', 'Weltpakete',
+      'Willkommen & Hinweise', 'Sitzungstimer', 'Impressum, Datenschutz & DMCA',
+      'Meine Notizen', 'Gespeicherte Codes', 'STORY-SHIELD', 'DATENSICHERUNG',
+      AppConfig.creator, 'Linktree',
+    ]) {
+      expect(studioText(find.text(label)), findsOneWidget, reason: label);
+    }
+  });
+
+  testWidgets('Codex and Studio clear the navbar and Studio avoids the keyboard',
+      (tester) async {
+    const bottomInset = 24.0;
+    tester.view.padding = const FakeViewPadding(bottom: bottomInset);
+    addTearDown(tester.view.resetPadding);
+    final state = await _load();
+    await _mount(tester, state);
+    await _tap(tester, find.text('CODEX'));
+    final codex = find.descendant(
+      of: find.byType(CodexScreen),
+      matching: find.byType(CustomScrollView),
+    );
+    final navTab = tester.getRect(find.widgetWithText(InkWell, 'CODEX'));
+    expect(navTab.height, 66);
+    expect(navTab.bottom, 780 - bottomInset - 10);
+    expect(tester.getRect(codex).bottom, 780);
+    final codexClearance = tester.widget<CustomScrollView>(codex).slivers.last;
+    expect(codexClearance, isA<SliverPadding>());
+    final codexPadding = (codexClearance as SliverPadding).padding;
+
+    await _tap(tester, find.text('STUDIO'));
+    final studio = _listIn(find.byType(ProfileScreen));
+    expect(tester.getRect(studio).bottom, 780);
+    final studioPadding = tester.widget<ListView>(studio).padding!;
+    for (final padding in [codexPadding, studioPadding]) {
+      final bottom = padding.resolve(TextDirection.ltr).bottom;
+      expect(bottom, kFloatingNavClearance + bottomInset);
+      expect(bottom - bottomInset, greaterThanOrEqualTo(104));
+    }
+
+    final notes = find.widgetWithText(TextField, 'Meine Notizen');
+    await _tap(tester, notes);
+    tester.view.padding = const FakeViewPadding();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    expect(tester.getRect(studio).bottom, 780 - 320);
+    expect(notes.hitTestable(), findsOneWidget);
+    final name = find.widgetWithText(TextField, 'Spielername');
+    await tester.scrollUntilVisible(
+      name,
+      100,
+      scrollable: find.descendant(
+        of: studio,
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await _tap(tester, name);
+    final editor = find.descendant(of: name, matching: find.byType(EditableText));
+    expect(tester.widget<EditableText>(editor).focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('Wildlife subtitles keep unique metadata in order',
+      (tester) async {
+    final state = await _load();
+    await _mount(tester, state);
+    await _tap(tester, find.text('CHECKLISTE'));
+    await _tap(tester, find.text('Tierwelt'));
+    final alligator = find.widgetWithText(CheckboxListTile, 'Alligator (Tierwelt)');
+    expect(find.descendant(
+      of: alligator,
+      matching: find.text('Grassrivers · Tierwelt · Fauna-Eintrag'),
+    ), findsOneWidget);
+
+    final result = await state.importWorldPackJson(jsonEncode({
+      'schemaVersion': 'world_pack_v1',
+      'packId': 'wildlife_test',
+      'title': 'Testwelt',
+      'author': 'Test',
+      'version': '1',
+      'districts': ['Nordufer'],
+      'pins': [
+        {
+          'id': 'wl_otter',
+          'title': 'Fischotter',
+          'district': 'Nordufer',
+          'category': 'collectible',
+          'x': .2,
+          'y': .4,
+          'reward': 'Tierwelt ·   NORDUFER ·  · tierwelt · Fauna-Eintrag',
+        },
+      ],
+    }));
+    expect(result.isValid, isTrue);
+    expect(await state.switchWorldPack('wildlife_test'), isTrue);
+    await tester.pump();
+    await _tap(tester, find.text('Tierwelt'));
+    final otter = find.widgetWithText(CheckboxListTile, 'Fischotter');
+    expect(find.descendant(
+      of: otter,
+      matching: find.text('Nordufer · Tierwelt · Fauna-Eintrag'),
+    ), findsOneWidget);
+  });
+
+  testWidgets('pin discovery stays single-line at 360 px and 1.3x text scale',
+      (tester) async {
+    final state = await _load();
+    addTearDown(state.dispose);
+    final pin = state.pins.singleWhere((pin) => pin.id == 'wl_alligator');
+    _setViewport(tester, const Size(360, 780));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    await tester.pumpWidget(MaterialApp(theme: AtlasTheme.dark, home: const Scaffold()));
+    showPinDetails(tester.element(find.byType(Scaffold)), state, pin);
+    await tester.pumpAndSettle();
+
+    final label = find.text('Entdeckt');
+    expect(MediaQuery.textScalerOf(tester.element(label)).scale(10), 13);
+    for (final discovered in [false, true]) {
+      final text = tester.widget<Text>(label);
+      expect(text.maxLines, 1);
+      expect(text.softWrap, isFalse);
+      expect(text.overflow, TextOverflow.ellipsis);
+      final semanticLabel = discovered
+          ? 'Entdeckt – tippen zum Aufheben'
+          : 'Als entdeckt markieren';
+      expect(find.bySemanticsLabel(semanticLabel), findsOneWidget);
+      final toggle = tester.widgetList<Semantics>(
+        find.ancestor(of: label, matching: find.byType(Semantics)),
+      ).firstWhere((widget) => widget.properties.label == semanticLabel);
+      expect(toggle.properties.button, isTrue);
+      expect(toggle.properties.toggled, discovered);
+      expect(tester.takeException(), isNull);
+      await _tap(tester, label);
+      expect(state.completedPinIds.contains(pin.id), !discovered);
+    }
+    await state.flushPendingSaves();
   });
 
   testWidgets('Codex jump clears filters, selects the pin and syncs a solved safe',
