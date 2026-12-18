@@ -2,16 +2,24 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = 'ATLAS 030';
-  static const appSubtitle = 'Taktischer Open-World-Begleiter';
+  static const appSubtitle = 'INTERACTIVE MAP & COMPANION · BY MONTANA 030';
+  static const creatorHandle = '@montana030dev';
+  static const creator = 'Montana361 · DuKennstMich030 ($creatorHandle)';
+  static const creatorLinks = {
+    'TikTok': 'https://www.tiktok.com/$creatorHandle',
+    'Instagram': 'https://www.instagram.com/montana030dev/',
+    'Twitch': 'https://www.twitch.tv/montana030dev',
+    'Linktree': 'https://linktr.ee/montana030dev',
+  };
   static const appVersion = '1.0.0';
   static const storageSchemaVersion = 9;
   static const maxRouteStops = 5;
-  static const legalContactName = 'DuKennstMich030 (privates Fan-Projekt)';
-  static const legalContactEmail =
-      'über GitHub: github.com/DuKennstMich030/atlas-030/issues';
+  static const legalContactName = '[PLATZHALTER]';
+  static const legalAddress = '[PLATZHALTER]';
+  static const legalContactEmail = 'montana030.dev@web.de';
   static const legalImprint =
-      'Nicht-kommerzielles Fan-Projekt ohne Verbindung zu Rockstar Games oder '
-      'Take-Two Interactive. Alle Marken gehören ihren jeweiligen Inhabern';
+      'Unabhängiges Fanprojekt ohne Verbindung zu Spieleverlagen. '
+      'Alle Marken gehören ihren jeweiligen Inhabern.';
   static const legalPrivacyPolicy =
       'ATLAS 030 arbeitet vollständig offline. Fortschritt, Routen und '
       'Weltpakete bleiben lokal auf diesem Gerät; es gibt kein Konto, keine '
@@ -21,36 +29,13 @@ class AppConfig {
   static const mapWidthKm = 14.0;
   static const mapHeightKm = 14.0;
 
-  static const chaptersCatalogAsset = 'assets/data/chapters.json';
-  static const pinsCatalogAsset = 'assets/data/pins.json';
-  static const codesCatalogAsset = 'assets/data/codes.json';
-  static const vehiclesCatalogAsset = 'assets/data/vehicles.json';
-  static const gearCatalogAsset = 'assets/data/gear.json';
-  static const safehousesCatalogAsset = 'assets/data/safehouses.json';
-  static const contractsCatalogAsset = 'assets/data/contracts.json';
-  static const charactersCatalogAsset = 'assets/data/characters.json';
-  static const worldCatalogAsset = 'assets/data/codex_world.json';
-  static const trophiesCatalogAsset = 'assets/data/trophies.json';
-  static const collectiblesCatalogAsset = 'assets/data/collectible_sets.json';
-  static const guideCatalogAsset = 'assets/data/guide.json';
-
   static const worldMapArtworkAsset = 'assets/images/world_map_hd.jpg';
 
   /// World packs shipped with the app. They are trusted, read-only and skip
   /// the import checksum; the first one is the default world on a new start.
   static const bundledWorldPackAssets = ['assets/data/leonida_pack.json'];
-  static const defaultWorldPackId = 'leonida_vice_city_v1';
-  static const launcherHeroArtworkAssets = <String, String>{
-    'Küsten-Sonnenuntergang': 'assets/images/heroes/launcher_sunset.webp',
-    'Neon-Hafen bei Nacht': 'assets/images/heroes/launcher_night.webp',
-    'Keys-Lagune': 'assets/images/heroes/launcher_lagoon.webp',
-    'Kalaga-Sturm': 'assets/images/heroes/launcher_storm.webp',
-  };
-  static String launcherHeroArtworkAsset(String theme) =>
-      launcherHeroArtworkAssets[theme] ??
-      launcherHeroArtworkAssets.values.first;
-  static String districtArtworkAsset(String districtId) =>
-      'assets/images/districts/$districtId.webp';
+  static const heroArtwork = 'assets/images/heroes/home_bg_2027.jpg';
+  static String notesKey(String packId) => 'atlas_notes__$packId';
   static String arsenalArtworkAsset(String assetKey) =>
       'assets/images/arsenal/$assetKey.webp';
 

@@ -37,7 +37,7 @@ class DailyHuntTask {
         DailyHuntType.exploreDistrict => 'Streifzug: $targetDistrictId',
         DailyHuntType.categoryStreak => 'Auf einer Spur',
         DailyHuntType.completeRoute => 'Auf Kurs',
-        DailyHuntType.speedrunTarget => 'Wettlauf mit der Flut',
+        DailyHuntType.speedrunTarget => 'Wettlauf gegen die Zeit',
       };
 
   String get descriptionDe {

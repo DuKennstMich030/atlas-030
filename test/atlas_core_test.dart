@@ -3,8 +3,7 @@ import 'dart:math' as math;
 
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
-import 'package:atlas_030/screens/arsenal_screen.dart';
-import 'package:atlas_030/screens/discover_screen.dart';
+import 'package:atlas_030/core/companion/world_pack/world_pack_models.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/atlas_search_engine.dart';
 import 'package:atlas_030/services/atlas_world_settings.dart';
@@ -12,7 +11,6 @@ import 'package:atlas_030/widgets/map/atlas_geometry_cache.dart';
 import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -106,13 +104,15 @@ void main() {
     }
   });
 
-  test('region names cover the six Leonida regions and fade out by 2.0x', () {
-    final cache = AtlasGeometryCache();
+  test('region names follow active districts and fade out by 2.0x', () async {
+    final pack = (await AtlasRepository().loadBundledWorldPacks()).single;
+    final cache = AtlasGeometryCache(regions: {
+      for (final district in pack.districts)
+        district: districtCenter(pack.pins.where((p) => p.district == district).toList()),
+    });
     final overview = cache.resolveRegionLabels(const Size(800, 800), scale: 1);
-    expect(overview.map((label) => label.text), unorderedEquals([
-      'VICE CITY', 'LEONIDA KEYS', 'GRASSRIVERS', 'PORT GELLHORN',
-      'AMBROSIA', 'MOUNT KALAGA',
-    ]));
+    expect(overview, isNotEmpty);
+    expect(overview.every((label) => pack.districts.contains(label.text)), isTrue);
     expect(atlasRegionLabelOpacity(1.6), 1);
     expect(atlasRegionLabelOpacity(1.8), closeTo(.5, 1e-9));
     expect(atlasRegionLabelOpacity(2.0), 0);
@@ -233,70 +233,6 @@ void main() {
         'Suche bei Code •••••.');
     expect(landmark.tipAt(AtlasSpoilerLevel.hint, completed: false),
         'Suche bei Code •••••.');
-  });
-
-  test('bundled catalogs contain the required owned records', () async {
-    final catalog = await AtlasRepository().loadCatalog();
-
-    expect(catalog.chapters, hasLength(5));
-    expect(catalog.pins.length, greaterThanOrEqualTo(86));
-    expect(catalog.pins.every((pin) => pin.reward.isNotEmpty), isTrue);
-    final districts = catalog.pins.map((pin) => pin.district).toSet();
-    expect(districts, {
-      'Nordhafen', 'Altstadt-Kai', 'Korallenbucht',
-      'Industrie-Pier', 'Lagunen-Insel', 'Südkap',
-    });
-    for (final district in districts) {
-      final pins = catalog.pins.where((pin) => pin.district == district);
-      expect(pins.length, greaterThanOrEqualTo(12));
-      expect(pins.map((pin) => pin.chapterMin).toSet(), {1, 2, 3, 4, 5});
-    }
-    expect(catalog.codes, hasLength(10));
-    expect(catalog.vehicles, hasLength(12));
-    expect(catalog.gear, hasLength(10));
-    expect(catalog.safehouses, hasLength(6));
-    expect(catalog.contracts, hasLength(8));
-    expect(() => catalog.pins.add(catalog.pins.first), throwsUnsupportedError);
-    expect(catalog.chapters.map((chapter) => chapter.id), [1, 2, 3, 4, 5]);
-    expect(catalog.pins.map((pin) => pin.category).toSet(),
-        {'safe', 'collectible', 'intel', 'landmark', 'stash'});
-    expect(catalog.vehicles.map((vehicle) => vehicle.category).toSet(),
-        {'Sportwagen', 'Gelände', 'Boot', 'Motorrad', 'Klassiker'});
-    expect(catalog.vehicles.every((vehicle) =>
-        vehicle.topSpeedKmh >= 145 && vehicle.topSpeedKmh <= 340), isTrue);
-    expect(catalog.contracts.every((contract) =>
-        contract.xp >= 150 && contract.xp <= 500), isTrue);
-  });
-
-  test('all five world catalogs load and are indexed for search', () async {
-    final catalog = await AtlasRepository().loadCatalog();
-    expect(catalog.characters, hasLength(greaterThanOrEqualTo(24)));
-    expect(catalog.worldEntries.map((entry) => entry.domain).toSet(),
-        {'faction', 'business', 'property', 'radio'});
-    expect(catalog.trophies, hasLength(greaterThanOrEqualTo(16)));
-    expect(catalog.collectibleSets, hasLength(6));
-    expect(catalog.wildlife, hasLength(8));
-    expect(catalog.guide.secrets, hasLength(greaterThanOrEqualTo(8)));
-    expect(catalog.guide.districtGuides, hasLength(6));
-    expect(catalog.guide.storyEndings, hasLength(5));
-
-    final index = const AtlasSearchEngine().buildIndex(catalog);
-    for (final kind in [
-      'character',
-      'faction',
-      'business',
-      'property',
-      'radio',
-      'trophy',
-      'collectible',
-      'wildlife',
-      'secret',
-      'district_guide',
-      'story_ending',
-    ]) {
-      expect(index.entries.any((entry) => entry.kind == kind), isTrue,
-          reason: 'Missing search index entries for $kind');
-    }
   });
 
   test('weighted completion reaches 100 percent across all tracker groups',
@@ -441,7 +377,7 @@ void main() {
     expect(first.activeChapter, 5);
     expect(first.searchResults, hasLength(7));
     expect(first.playerName, 'Montana');
-    expect(first.activeCompanionName, 'Küstenscout Lina');
+    expect(first.activeCompanionName, 'Begleitung');
     expect(first.movingScenes, isTrue);
     first.setActiveChapter(2);
     first.setPlayerName('Küstenläufer');
@@ -672,141 +608,17 @@ void main() {
     state.dispose();
   });
 
-  testWidgets('unlocked Arsenal cards show each stat once and integer speed',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState(repository: _fixtureRepository());
-    await state.load();
-    addTearDown(state.dispose);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AtlasState>.value(
-        value: state,
-        child: MaterialApp(
-          home: Scaffold(
-            body: ArsenalScreen(
-              section: 2,
-              onSectionChanged: (_) {},
-            ),
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Sportwagen · 100 km/h'), findsOneWidget);
-    expect(find.textContaining('100.0 km/h'), findsNothing);
-    expect(find.text('Tempo 50'), findsOneWidget);
-    expect(find.text('Beschleunigung 50'), findsOneWidget);
-    expect(find.text('Handling 50'), findsOneWidget);
-    expect(
-      find.text('Tempo 50 · Beschleunigung 50 · Handling 50'),
-      findsNothing,
-    );
-    expect(find.byType(FractionallySizedBox), findsNWidgets(3));
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AtlasState>.value(
-        value: state,
-        child: MaterialApp(
-          home: Scaffold(
-            body: ArsenalScreen(
-              section: 3,
-              onSectionChanged: (_) {},
-            ),
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Kraft 50'), findsOneWidget);
-    expect(find.text('Kontrolle 50'), findsOneWidget);
-    expect(find.text('Mobilität 50'), findsOneWidget);
-    expect(
-      find.text('Kraft 50 · Kontrolle 50 · Mobilität 50'),
-      findsNothing,
-    );
-    expect(find.byType(FractionallySizedBox), findsNWidgets(3));
-  });
-
-  testWidgets('search reveals a Story-Shield action with no visible matches',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState(repository: _fixtureRepository());
-    await state.load();
-    state.setActiveChapter(1);
-    addTearDown(state.dispose);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AtlasState>.value(
-        value: state,
-        child: MaterialApp(
-          home: Scaffold(
-            body: DiscoverScreen(
-              onNavigate: (_, {arsenalSection, targetId}) {},
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.enterText(find.byType(TextField), 'Pin 7');
-    await tester.pumpAndSettle();
-
-    expect(state.allSearchResults, isEmpty);
-    expect(state.allCatalogHiddenCount, 1);
-    expect(find.text('1 passender Eintrag ist in späteren Kapiteln verborgen.'),
-        findsOneWidget);
-    expect(find.text('In Kap. 5 anzeigen'), findsOneWidget);
-    expect(find.text('Keine Orte gefunden'), findsNothing);
-
-    final unlockButton = find.text('In Kap. 5 anzeigen');
-    await tester.ensureVisible(unlockButton);
-    await tester.pumpAndSettle();
-    await tester.tap(unlockButton);
-    await tester.pumpAndSettle();
-    await state.flushPendingSaves();
-
-    expect(state.activeChapter, 5);
-    final revealedPin = find.byKey(const ValueKey('atlas-search-result-pin-p07'));
-    expect(revealedPin, findsOneWidget);
-    expect(
-      find.descendant(of: revealedPin, matching: find.text('Pin 7')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('search keeps the Story-Shield action beside visible matches',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final state = AtlasState(repository: _fixtureRepository());
-    await state.load();
-    state.setActiveChapter(1);
-    addTearDown(state.dispose);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<AtlasState>.value(
-        value: state,
-        child: MaterialApp(
-          home: Scaffold(
-            body: DiscoverScreen(
-              onNavigate: (_, {arsenalSection, targetId}) {},
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.enterText(find.byType(TextField), 'pin');
-    await tester.pumpAndSettle();
-
-    expect(state.allSearchResults, isNotEmpty);
-    expect(state.allCatalogHiddenCount, 1);
-    expect(find.text('In Kap. 5 anzeigen'), findsOneWidget);
-    expect(find.text('Pin 1'), findsOneWidget);
-  });
 }
 
-AtlasRepository _fixtureRepository() {
-  final assets = <String, Object>{
-    AppConfig.chaptersCatalogAsset: jsonEncode([
+AtlasRepository _fixtureRepository() => _FixtureRepository();
+
+class _FixtureRepository extends AtlasRepository {
+  @override
+  Future<List<WorldPackData>> loadBundledWorldPacks() async => const [];
+
+  @override
+  Future<AtlasCatalog> loadCatalog() async => AtlasCatalog(
+    chapters: <Map<String, Object?>>[
       for (var index = 1; index <= 5; index++)
         {
           'id': index,
@@ -815,8 +627,8 @@ AtlasRepository _fixtureRepository() {
           'summary': 'Chapter summary',
           'accentHex': '#123456',
         },
-    ]),
-    AppConfig.pinsCatalogAsset: jsonEncode([
+    ].map(AtlasChapter.fromJson).toList(),
+    pins: <Map<String, Object?>>[
       for (var index = 1; index <= 7; index++)
         {
           'id': 'p0$index',
@@ -829,8 +641,8 @@ AtlasRepository _fixtureRepository() {
           'missable': false,
           'tip': 'A useful place.',
         },
-    ]),
-    AppConfig.codesCatalogAsset: jsonEncode([
+    ].map(AtlasPin.fromJson).toList(),
+    codes: <Map<String, Object?>>[
       {
         'id': 'code01',
         'title': 'Code',
@@ -839,8 +651,8 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 1,
         'hint': 'A hint.',
       }
-    ]),
-    AppConfig.vehiclesCatalogAsset: jsonEncode([
+    ].map(AtlasCode.fromJson).toList(),
+    vehicles: <Map<String, Object?>>[
       {
         'id': 'v01',
         'name': 'Test Vehicle',
@@ -851,8 +663,8 @@ AtlasRepository _fixtureRepository() {
         'topSpeedKmh': 100,
         'chapterMin': 1,
       }
-    ]),
-    AppConfig.gearCatalogAsset: jsonEncode([
+    ].map(AtlasVehicle.fromJson).toList(),
+    gear: <Map<String, Object?>>[
       {
         'id': 'g01',
         'name': 'Test Gear',
@@ -863,8 +675,8 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 1,
         'note': 'A note.',
       }
-    ]),
-    AppConfig.safehousesCatalogAsset: jsonEncode([
+    ].map(AtlasGear.fromJson).toList(),
+    safehouses: <Map<String, Object?>>[
       {
         'id': 's01',
         'name': 'Test House',
@@ -874,8 +686,8 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 1,
         'perk': 'A perk.',
       }
-    ]),
-    AppConfig.contractsCatalogAsset: jsonEncode([
+    ].map(AtlasSafehouse.fromJson).toList(),
+    contracts: <Map<String, Object?>>[
       {
         'id': 'ct01',
         'title': 'Test Contract',
@@ -883,8 +695,8 @@ AtlasRepository _fixtureRepository() {
         'xp': 100,
         'chapterMin': 1,
       }
-    ]),
-    AppConfig.charactersCatalogAsset: jsonEncode([
+    ].map(AtlasContract.fromJson).toList(),
+    characters: <Map<String, Object?>>[
       {
         'id': 'char_test',
         'name': 'Lotsin Test',
@@ -897,8 +709,8 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 1,
         'linkedPinId': 'p01',
       }
-    ]),
-    AppConfig.worldCatalogAsset: jsonEncode([
+    ].map(AtlasCharacter.fromJson).toList(),
+    worldEntries: <Map<String, Object?>>[
       {
         'id': 'faction_test',
         'domain': 'faction',
@@ -911,8 +723,8 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 1,
         'linkedPinId': 'p01',
       }
-    ]),
-    AppConfig.trophiesCatalogAsset: jsonEncode([
+    ].map(AtlasWorldEntry.fromJson).toList(),
+    trophies: <Map<String, Object?>>[
       {
         'id': 'trophy_test',
         'tier': 'Bronze',
@@ -922,9 +734,8 @@ AtlasRepository _fixtureRepository() {
         'chapterMin': 3,
         'missable': true,
       }
-    ]),
-    AppConfig.collectiblesCatalogAsset: jsonEncode({
-      'sets': [
+    ].map(AtlasTrophy.fromJson).toList(),
+    collectibleSets: <Map<String, Object?>>[
         {
           'id': 'set_test',
           'title': 'Testfundstücke',
@@ -933,8 +744,8 @@ AtlasRepository _fixtureRepository() {
           'chapterMin': 1,
           'linkedPinId': 'p01',
         }
-      ],
-      'wildlife': [
+    ].map(AtlasCollectibleSet.fromJson).toList(),
+    wildlife: <Map<String, Object?>>[
         {
           'id': 'wild_test',
           'species': 'Testkrabbe',
@@ -943,24 +754,15 @@ AtlasRepository _fixtureRepository() {
           'rarity': 'Häufig',
           'chapterMin': 1,
         }
+    ].map(AtlasWildlife.fromJson).toList(),
+    guide: AtlasGuideCatalog(
+      secrets: const [
+        AtlasGuideSecret(id: 'secret_test', title: 'Testgeheimnis',
+          district: 'District A', timeWindow: 'Abend', walkthrough: 'Test',
+          chapterMin: 3, missable: true, linkedPinId: 'p07'),
       ],
-    }),
-    AppConfig.guideCatalogAsset: jsonEncode({
-      'secrets': [
-        {
-          'id': 'secret_test',
-          'title': 'Testgeheimnis',
-          'district': 'District A',
-          'timeWindow': 'Dämmerung',
-          'walkthrough': 'Folge dem Testpfad.',
-          'chapterMin': 3,
-          'missable': true,
-          'linkedPinId': 'p07',
-        }
-      ],
-      'district_guides': [],
-      'story_endings': [],
-    }),
-  };
-  return AtlasRepository(loadAsset: (path) async => assets[path]! as String);
+      districtGuides: const [],
+      storyEndings: const [],
+    ),
+  );
 }

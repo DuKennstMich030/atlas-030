@@ -100,7 +100,7 @@ class AtlasVectorPainter extends CustomPainter {
             ..strokeWidth = 1.5,
         );
       }
-      canvas.drawCircle(Offset.zero, radius + 1.5, fill..color = const Color(0xE6070B14));
+      canvas.drawCircle(Offset.zero, radius + 1.5, fill..color = const Color(0xE6070709));
       canvas.drawCircle(Offset.zero, radius, fill..color = color);
       final icon = _icon(atlasPinCategoryIcon(point.category));
       final iconScale = radius / 9;

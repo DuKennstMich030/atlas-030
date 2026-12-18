@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 
-abstract final class AtlasColors {
-  static const background = Color(0xFF070B14);
-  static const surface = Color(0xFF0E1629);
-  static const surfaceRaised = Color(0xFF18283F);
-  static const border = Color(0xFF2C4159);
-  static const accent = Color(0xFF38BDF8);
-  static const text = Color(0xFFF3F2EC);
-  static const muted = Color(0xFF9AA9A9);
-}
+const kFloatingNavClearance = 88.0;
 
-/// Signature accent of a launcher world theme.
-Color atlasWorldThemeAccent(String theme) => switch (theme) {
-      'Neon-Hafen bei Nacht' => const Color(0xFF00F0FF),
-      'Keys-Lagune' => const Color(0xFF1DE9B6),
-      'Kalaga-Sturm' => const Color(0xFF40C4FF),
-      _ => const Color(0xFFFF9E2C),
-    };
+abstract final class AtlasColors {
+  static const background = Color(0xFF070709);
+  static const surface = Color(0xFF14080C);
+  static const glass = Color(0xEB14080C);
+  static const panel = Color(0xF214080C);
+  static const scrim = Color(0xE0070709);
+  static const surfaceRaised = Color(0xFF291920);
+  static const border = Color(0x1FFFFFFF);
+  static const accent = Color(0xFFE8C15E);
+  static const radar = Color(0xFF14D4EC);
+  static const text = Color(0xFFF4F1EA);
+  static const muted = Color(0xFFA99EA3);
+}
 
 abstract final class AtlasTheme {
   static ThemeData get dark {
@@ -24,12 +22,26 @@ abstract final class AtlasTheme {
       seedColor: AtlasColors.accent,
       brightness: Brightness.dark,
       surface: AtlasColors.surface,
-    ).copyWith(primary: AtlasColors.accent, onPrimary: AtlasColors.background);
+    ).copyWith(
+      primary: AtlasColors.accent,
+      onPrimary: AtlasColors.background,
+      onSurface: AtlasColors.text,
+      onSurfaceVariant: AtlasColors.muted,
+      surfaceContainerLow: AtlasColors.surface,
+      secondaryContainer: AtlasColors.surfaceRaised,
+      onSecondaryContainer: AtlasColors.accent,
+      outlineVariant: AtlasColors.border,
+    );
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: AtlasColors.background,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AtlasColors.background,
+        foregroundColor: AtlasColors.text,
+        scrolledUnderElevation: 0,
+      ),
       fontFamily: 'Roboto',
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
@@ -59,13 +71,6 @@ abstract final class AtlasTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AtlasColors.accent),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AtlasColors.surface,
-        indicatorColor: AtlasColors.surfaceRaised,
-        labelTextStyle: WidgetStateProperty.all(
-          const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
       ),
       dividerColor: AtlasColors.border,

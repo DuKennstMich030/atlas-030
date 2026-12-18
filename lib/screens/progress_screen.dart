@@ -2,33 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/companion/trophies/trophy_notification_queue.dart';
 import '../providers/atlas_provider.dart';
-import '../providers/streamer_mode_provider.dart';
 import '../theme/atlas_theme.dart';
 import '../widgets/creator/share_card_sheet.dart';
+import '../widgets/creator/share_card_canvas.dart';
+import '../widgets/daily_hunt/daily_hunt_hud_card.dart';
+import '../widgets/map/map_geometry.dart';
+import 'atlas_map_screen.dart';
 import 'atlas_widgets.dart';
 
 class ProgressScreen extends StatelessWidget {
-  const ProgressScreen({super.key, this.onBackDeck, this.onMapJump});
+  const ProgressScreen({super.key, this.onShowMap, this.onMapJump});
 
-  final VoidCallback? onBackDeck;
+  final VoidCallback? onShowMap;
   final ValueChanged<String>? onMapJump;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
+    final sets = state.collectibleSets.any((item) => item.chapterMin <= state.activeChapter);
+    final wildlife = state.wildlife.any((item) => item.chapterMin <= state.activeChapter);
     return DefaultTabController(
-      length: 5,
+      length: 3 + (sets ? 1 : 0) + (wildlife ? 1 : 0),
       child: Scaffold(
         appBar: AppBar(
-          leading: onBackDeck == null
-              ? null
-              : IconButton(
-                  tooltip: 'Zum Taktik-Deck',
-                  onPressed: onBackDeck,
-                  icon: const Icon(Icons.arrow_back),
-                ),
-          title: const Text('Fortschritt'),
+          title: const Text('Checkliste'),
           actions: [
             IconButton(
               key: const ValueKey('progress-share-card'),
@@ -50,7 +49,7 @@ class ProgressScreen extends StatelessWidget {
                   : Icons.visibility_outlined),
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             padding: EdgeInsets.symmetric(horizontal: 8),
@@ -60,8 +59,8 @@ class ProgressScreen extends StatelessWidget {
               Tab(text: 'Übersicht'),
               Tab(text: 'Trophäen'),
               Tab(text: 'Story-Kapitel'),
-              Tab(text: 'Sammelsets'),
-              Tab(text: 'Tierwelt'),
+              if (sets) const Tab(text: 'Sammelsets'),
+              if (wildlife) const Tab(text: 'Tierwelt'),
             ],
           ),
         ),
@@ -82,29 +81,35 @@ class ProgressScreen extends StatelessWidget {
                       ),
                     ),
                   )
-                : TabBarView(
+                : SafeArea(top: false, child: Padding(
+                  padding: const EdgeInsets.only(bottom: kFloatingNavClearance),
+                  child: TabBarView(
                     children: [
-                      _OverviewTab(onMapJump: onMapJump),
+                      _OverviewTab(onMapJump: onMapJump, onShowMap: onShowMap),
                       const _TrophiesTab(),
                       const _ChaptersTab(),
-                      _CollectibleSetsTab(onMapJump: onMapJump),
-                      const _WildlifeTab(),
+                      if (sets) _CollectibleSetsTab(onMapJump: onMapJump),
+                      if (wildlife) const _WildlifeTab(),
                     ],
-                  ),
+                  ))),
       ),
     );
   }
 }
 
 class _OverviewTab extends StatelessWidget {
-  const _OverviewTab({required this.onMapJump});
+  const _OverviewTab({required this.onMapJump, required this.onShowMap});
 
   final ValueChanged<String>? onMapJump;
+  final VoidCallback? onShowMap;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AtlasState>();
     final byDistrict = <String, List<AtlasPin>>{};
+    final completed = state.completedPinIds;
+    final next = state.unlockedPins.where((p) =>
+        p.isSpoilerSensitive && !completed.contains(p.id)).take(3);
     for (final pin in state.pins) {
       (byDistrict[pin.district] ??= []).add(pin);
     }
@@ -120,15 +125,18 @@ class _OverviewTab extends StatelessWidget {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    CircularProgressIndicator(
-                      value: state.weightedCompletionFraction,
-                      strokeWidth: 8,
-                      backgroundColor: AtlasColors.surfaceRaised,
-                      color: AtlasColors.accent,
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: const Size.square(92),
+                        painter: ShareProgressRingPainter(
+                          fraction: state.weightedCompletionFraction,
+                          accent: AtlasColors.accent,
+                        ),
+                      ),
                     ),
                     Text(
-                      '${(state.weightedCompletionFraction * 100).round()}%',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      '${(state.weightedCompletionFraction * 100).floor()}%',
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ],
                 ),
@@ -145,13 +153,12 @@ class _OverviewTab extends StatelessWidget {
                             letterSpacing: 1.1)),
                     const SizedBox(height: 8),
                     Text(
-                      '${state.completedPinIds.length} von ${state.pins.length} Orten · '
-                      '${state.completedContractIds.length} von ${state.contracts.length} Aufträgen',
+                      '${completed.length} von ${state.pins.length} Orten',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${state.completedTrophyIds.length} Trophäen · '
+                      '${state.unlockedTrophyIds.length} Trophäen · '
                       '${state.collectibleCounts.values.fold<int>(0, (a, b) => a + b)} Sammelstücke',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -173,6 +180,33 @@ class _OverviewTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        DailyHuntHudCard(
+          hunt: state.dailyHuntState,
+          explorerLevel: state.explorerLevel,
+          rankTitleDe: state.explorerRankTitleDe,
+          explorerXp: state.explorerXp,
+          levelFraction: state.explorerRank.levelFraction,
+          xpToNextLevel: state.explorerRank.xpToNextLevel,
+          onTaskTap: (task) {
+            final id = state.focusDailyHuntTask(task);
+            if (id != null) {
+              onMapJump?.call(id);
+            } else {
+              onShowMap?.call();
+            }
+          },
+        ),
+        if (next.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Nächste unentdeckte Secrets', style: Theme.of(context).textTheme.titleMedium),
+          for (final pin in next)
+            ListTile(
+              title: Text(pin.publicTitle),
+              subtitle: Text(pin.district),
+              trailing: const Icon(Icons.arrow_forward),
+              onTap: () => onMapJump?.call(pin.id),
+            ),
+        ],
         _MissableWarning(onMapJump: onMapJump),
         const SizedBox(height: 20),
         Text('BEZIRKE', style: Theme.of(context).textTheme.labelLarge),
@@ -181,18 +215,11 @@ class _OverviewTab extends StatelessWidget {
           _DistrictBar(
             district: district,
             pins: byDistrict[district]!,
-            completed: state.completedPinIds,
+            completed: completed,
           ),
         const SizedBox(height: 20),
-        Text('TAGESAUFTRÄGE', style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 8),
-        if (state.contracts.isEmpty)
-          const AtlasEmptyState(
-            icon: Icons.assignment_outlined,
-            title: 'Keine Aufträge',
-            message: 'Aktuell sind keine Aufträge verfügbar.',
-          )
-        else
+        if (state.contracts.isNotEmpty)
+          Text('TAGESAUFTRÄGE', style: Theme.of(context).textTheme.labelLarge),
           for (final contract in state.contracts)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -213,7 +240,6 @@ class _OverviewTab extends StatelessWidget {
               ),
             ),
         const SizedBox(height: 20),
-        _BackupActions(state: state),
       ],
     );
   }
@@ -271,7 +297,7 @@ class _MissableWarning extends StatelessWidget {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(pin.title),
+                  title: Text(pin.publicTitle),
                   subtitle: Text('${pin.district} · Kap. ${pin.chapterMin}'),
                   trailing: IconButton(
                     tooltip: 'Auf der Karte zeigen',
@@ -311,6 +337,31 @@ class _MissableWarning extends StatelessWidget {
   }
 }
 
+class DistrictMapThumbnail extends StatelessWidget {
+  const DistrictMapThumbnail({super.key, required this.pins});
+  final List<AtlasPin> pins;
+
+  @override
+  Widget build(BuildContext context) {
+    if (pins.isEmpty) return const SizedBox.shrink();
+    final center = districtCenter(pins);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox.square(
+        dimension: 42,
+        child: OverflowBox(
+          minWidth: 168, maxWidth: 168, minHeight: 168, maxHeight: 168,
+          alignment: Alignment(
+            ((center.dx - .5) * 8 / 3).clamp(-1.0, 1.0).toDouble(),
+            ((center.dy - .5) * 8 / 3).clamp(-1.0, 1.0).toDouble(),
+          ),
+          child: const RepaintBoundary(child: MapArtwork()),
+        ),
+      ),
+    );
+  }
+}
+
 class _DistrictBar extends StatelessWidget {
   const _DistrictBar({
     required this.district,
@@ -331,6 +382,8 @@ class _DistrictBar extends StatelessWidget {
         children: [
           Row(
             children: [
+              DistrictMapThumbnail(pins: pins),
+              const SizedBox(width: 10),
               Expanded(child: Text(district)),
               Text('$count / ${pins.length}',
                   style: const TextStyle(color: AtlasColors.accent)),
@@ -359,6 +412,15 @@ class _TrophiesTab extends StatelessWidget {
       children: [
         Text('PLATIN-ROADMAP', style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 10),
+        for (final trophy in TrophyEvaluator.catalog)
+          ListTile(
+            leading: Icon(state.unlockedTrophyIds.contains(trophy.id)
+                ? Icons.emoji_events : Icons.lock_outline),
+            title: Text(trophy.titleDe),
+            subtitle: Text(trophy.secret && !state.unlockedTrophyIds.contains(trophy.id)
+                ? 'Geheime Trophäe' : trophy.descriptionDe),
+            trailing: _TierBadge(tier: trophy.rarity.labelDe),
+          ),
         for (final trophy in state.trophies)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -472,7 +534,7 @@ class _CollectibleSetsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        for (final set in state.collectibleSets)
+        for (final set in state.collectibleSets.where((s) => s.chapterMin <= state.activeChapter))
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: AtlasCard(
@@ -550,7 +612,7 @@ class _WildlifeTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        for (final item in state.wildlife)
+        for (final item in state.wildlife.where((w) => w.chapterMin <= state.activeChapter))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: AtlasCard(
@@ -570,99 +632,3 @@ class _WildlifeTab extends StatelessWidget {
     );
   }
 }
-
-class _BackupActions extends StatelessWidget {
-  const _BackupActions({required this.state});
-
-  final AtlasState state;
-
-  @override
-  Widget build(BuildContext context) {
-    if (StreamerModeProvider.maybeOf(context)?.isStreamerMode ?? false) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('DATENSICHERUNG', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          const Text(
-            'Export & Import: ${StreamerModeProvider.hiddenNoticeDe}',
-            key: ValueKey('progress-backup-hidden'),
-          ),
-        ],
-      );
-    }
-    return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('DATENSICHERUNG', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          const Text('Fortschritt als JSON sichern oder wiederherstellen.'),
-          Wrap(
-            spacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () async {
-                  try {
-                    await Clipboard.setData(
-                        ClipboardData(text: await state.exportBackup()));
-                    if (context.mounted) _message(context, 'Sicherung kopiert.');
-                  } catch (_) {
-                    if (context.mounted) {
-                      _message(context, 'Sicherung konnte nicht kopiert werden.');
-                    }
-                  }
-                },
-                icon: const Icon(Icons.copy),
-                label: const Text('Exportieren'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  try {
-                    final data = (await Clipboard.getData(Clipboard.kTextPlain))
-                        ?.text;
-                    if (!context.mounted) return;
-                    if (data == null || data.trim().isEmpty) {
-                      _message(context, 'Die Zwischenablage ist leer.');
-                      return;
-                    }
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Sicherung importieren?'),
-                        content: const Text(
-                            'Der aktuelle Fortschritt wird durch die Sicherung ersetzt.'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: const Text('Abbrechen'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Importieren'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed != true) return;
-                    await state.importBackup(data);
-                    if (context.mounted) {
-                      _message(context, 'Sicherung wiederhergestellt.');
-                    }
-                  } catch (_) {
-                    if (context.mounted) {
-                      _message(context, 'Sicherung ungültig oder nicht verfügbar.');
-                    }
-                  }
-                },
-                icon: const Icon(Icons.paste),
-                label: const Text('Importieren'),
-              ),
-            ],
-          ),
-        ],
-      );
-  }
-}
-
-void _message(BuildContext context, String message) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));

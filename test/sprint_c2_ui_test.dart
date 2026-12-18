@@ -12,7 +12,6 @@ import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/screens/atlas_map_screen.dart';
 import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/widgets/common/atlas_artwork_view.dart';
-import 'package:atlas_030/widgets/common/atlas_district_banner.dart';
 import 'package:atlas_030/widgets/daily_hunt/daily_hunt_hud_card.dart';
 import 'package:atlas_030/widgets/trophies/trophy_banner_overlay.dart';
 import 'package:flutter/material.dart';
@@ -71,50 +70,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('district banners map all six districts to their webp slots',
-        (tester) async {
-      const districts = {
-        'Nordhafen': 'nordhafen',
-        'Altstadt-Kai': 'altstadt_kai',
-        'Korallenbucht': 'korallenbucht',
-        'Industrie-Pier': 'industrie_pier',
-        'Lagunen-Insel': 'lagunen_insel',
-        'Südkap': 'suedkap',
-      };
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ListView(
-              children: [
-                for (final district in districts.keys)
-                  AtlasDistrictBanner(district: district, height: 64),
-              ],
-            ),
-          ),
-        ),
-      );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump();
-
-      expect(find.byType(AtlasDistrictBanner), findsNWidgets(6));
-      expect(
-        tester
-            .widgetList<AtlasArtworkView>(find.byType(AtlasArtworkView))
-            .map((view) => view.assetPath),
-        [for (final id in districts.values) 'assets/images/districts/$id.webp'],
-      );
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is CustomPaint &&
-              widget.painter is AtlasDistrictHorizonPainter,
-        ),
-        findsNWidgets(6),
-      );
-      expect(tester.takeException(), isNull);
-    });
   });
 
   group('TrophyBannerOverlay', () {
@@ -260,11 +215,11 @@ void main() {
   group('DailyHuntHudCard & AtlasState', () {
     test('explorer rank spans levels 1 to 50 with German titles', () {
       expect(ExplorerRank.fromXp(0).level, 1);
-      expect(ExplorerRank.fromXp(0).titleDe, 'Strandläufer');
+      expect(ExplorerRank.fromXp(0).titleDe, 'Entdecker');
       expect(ExplorerRank.fromXp(ExplorerRank.xpPerLevel).level, 2);
       final max = ExplorerRank.fromXp(1 << 30);
       expect(max.level, 50);
-      expect(max.titleDe, 'Küstenlegende');
+      expect(max.titleDe, 'Atlaslegende');
       expect(max.xpToNextLevel, 0);
     });
 
@@ -275,8 +230,8 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(AppConfig.storageSchemaVersion, 9);
       expect(prefs.getInt(AppConfig.storageSchemaVersionPreferenceKey), 9);
-      expect(state.activeWorldPack, isNull);
-      expect(state.activeWorldPackId, AppConfig.builtinPackId);
+      expect(state.activeWorldPack, isNotNull);
+      expect(state.isBundledWorldPack(state.activeWorldPackId), isTrue);
 
       final hunt = state.dailyHuntState;
       expect(hunt.dateKey, '2026-12-16');
@@ -287,7 +242,7 @@ void main() {
       final candidates = _explorePins(state, explore, streak);
       expect(candidates.length, greaterThanOrEqualTo(explore.targetValue));
       expect(state.explorerLevel, 1);
-      expect(state.explorerRankTitleDe, 'Strandläufer');
+      expect(state.explorerRankTitleDe, 'Entdecker');
       final xpBefore = state.explorerXp;
 
       state.togglePinCompleted(candidates.first.id);
@@ -331,7 +286,7 @@ void main() {
       final stored = jsonDecode(
         prefs.getString(AppConfig.dailyHuntPreferenceKey)!,
       ) as Map<String, Object?>;
-      final today = stored[AppConfig.builtinPackId]! as Map<String, Object?>;
+      final today = stored[state.activeWorldPackId]! as Map<String, Object?>;
       expect(today['dateKey'], '2026-12-16');
       expect(today['totalHuntXp'], state.dailyHuntState.totalHuntXp);
       expect(prefs.getInt(AppConfig.clockWatermarkPreferenceKey), _now);
@@ -394,7 +349,7 @@ void main() {
       expect(find.text('TÄGLICHE JAGD'), findsOneWidget);
       expect(find.text('0 / 3'), findsOneWidget);
       expect(find.text('0T Serie'), findsOneWidget);
-      expect(find.text('RANG 1 · Strandläufer'), findsOneWidget);
+      expect(find.text('RANG 1 · Entdecker'), findsOneWidget);
       for (final task in hunt.tasks) {
         final tile = find.byKey(ValueKey('daily-hunt-task-${task.id}'));
         expect(tile, findsOneWidget);
@@ -510,7 +465,7 @@ void main() {
             body: DailyHuntHudCard(
               hunt: hunt,
               explorerLevel: 50,
-              rankTitleDe: 'Küstenlegende',
+              rankTitleDe: 'Atlaslegende',
               explorerXp: 24500,
             ),
           ),
@@ -518,13 +473,13 @@ void main() {
       );
       expect(find.text('3 / 3'), findsOneWidget);
       expect(find.text('4T Serie'), findsOneWidget);
-      expect(find.text('RANG 50 · Küstenlegende'), findsOneWidget);
+      expect(find.text('RANG 50 · Atlaslegende'), findsOneWidget);
       expect(find.byKey(const ValueKey('daily-hunt-task-done')), findsNWidgets(3));
       expect(find.text('+250 XP Tages-Bonus'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('launcher keeps the hero clear and routes a hunt task to the map',
+    testWidgets('checklist routes a hunt task to the map',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(360, 780);
@@ -540,22 +495,14 @@ void main() {
       );
       final state = await _loadState();
       await tester.pumpWidget(AtlasApp(state: state));
+      await tester.tap(find.text('CHECKLISTE'));
+      await tester.pump();
 
       final hud = find.byKey(const ValueKey('daily-hunt-hud'));
       expect(hud, findsOneWidget);
-      expect(tester.getTopLeft(hud).dy, greaterThanOrEqualTo(780 * .55));
-      expect(tester.getRect(find.text('Führer')).bottom, lessThanOrEqualTo(780));
       expect(find.byType(TrophyBannerOverlay), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is AtlasArtworkView &&
-              widget.assetPath ==
-                  AppConfig.launcherHeroArtworkAsset(state.worldTheme),
-        ),
-        findsOneWidget,
-      );
-
+      await tester.ensureVisible(hud);
+      await tester.pump();
       final hunt = state.dailyHuntState;
       final explore = _taskOf(hunt, DailyHuntType.exploreDistrict);
       final streak = _taskOf(hunt, DailyHuntType.categoryStreak);
@@ -569,7 +516,10 @@ void main() {
       await tester.pump();
       expect(find.byKey(_bannerKey), findsNothing);
 
-      await tester.tap(find.byKey(ValueKey('daily-hunt-task-${explore.id}')));
+      final task = find.byKey(ValueKey('daily-hunt-task-${explore.id}'));
+      await tester.ensureVisible(task);
+      await tester.pump();
+      await tester.tap(task);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump();
@@ -602,8 +552,6 @@ Future<AtlasState> _loadState({
   SharedPreferences.setMockInitialValues({
     'atlas_onboarding_completed': true,
     AppConfig.movingScenesPreferenceKey: false,
-    // These suites exercise the legacy Standard-Atlas world.
-    AppConfig.activePackPreferenceKey: AppConfig.builtinPackId,
     ...preferences,
   });
   final state = _newState();

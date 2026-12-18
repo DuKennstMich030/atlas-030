@@ -75,7 +75,7 @@ class _SessionTimerScreenState extends State<SessionTimerScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Zum Taktik-Deck',
+          tooltip: 'Zum Studio',
           onPressed: widget.onBackDeck,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -337,8 +337,8 @@ String _formatTime(int seconds) {
 }
 
 Color _timerAccent(String theme) => switch (theme) {
-      'Neon-Hafen bei Nacht' => const Color(0xFF00F0FF),
-      'Keys-Lagune' => const Color(0xFF1DE9B6),
-      'Kalaga-Sturm' => const Color(0xFF40C4FF),
+      'Neonnacht' => const Color(0xFF00F0FF),
+      'Lagune' => const Color(0xFF1DE9B6),
+      'Gewitter' => const Color(0xFF40C4FF),
       _ => const Color(0xFFFF9E2C),
     };

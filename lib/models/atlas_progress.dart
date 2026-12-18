@@ -34,11 +34,11 @@ class AtlasExplorerProgress {
   static const int xpPerDailyContract = 250;
   static const int xpPerRank = 500;
   static const List<String> rankNames = [
-    'Küsten-Neuling',
+    'Neuling',
     'Pfadfinder',
     'Kartograf',
     'Wegweiser',
-    'Küstenlegende',
+    'Atlaslegende',
   ];
 
   factory AtlasExplorerProgress.fromCounts({

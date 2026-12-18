@@ -18,7 +18,8 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-Die Kataloge liegen gebündelt unter `assets/data/`. Fortschritt und Auswahl
+**ATLAS**, **CODEX**, **CHECKLISTE** und **STUDIO** teilen einen `AtlasState`.
+Die einzige mitgelieferte Welt ist `assets/data/leonida_pack.json`. Fortschritt und Auswahl
 werden lokal gespeichert; Sicherungen können über die Zwischenablage
 exportiert und importiert werden. Die Anwendung benötigt keinen Server.
 
@@ -27,7 +28,7 @@ Beim Laden übernimmt Schema 9 den bisherigen Ortsfortschritt einmalig in
 `builtin_atlas_030`. Eigene Weltpakete verwenden `world_pack_v1` mit den
 Feldern `packId`, `title`, `author`, `version`, `attribution`, `themeAccentHex`,
 `districts` (Bezirksnamen), `pins` und `safeCodes`. Die letzten beiden Listen
-folgen `pins.json` und `codes.json`. Der Import ist auf 5 MiB begrenzt. Die
+folgen dem Beispiel im mitgelieferten Paket. Der Import ist auf 5 MiB begrenzt. Die
 Prüfsumme ist FNV-1a-32 über das normalisierte, kompakte UTF-8-JSON ohne
 `checksum`; sie ist keine Signatur.
 
@@ -36,12 +37,11 @@ Für eigene Pakete nutzt die Kartenauswahl Orte der Kategorie `stash`,
 `Fahrzeug` beginnt. Das aktuelle Paketformat enthält keine Fahrzeuggeschwindigkeiten;
 für diese Fahrzeuge bleibt die Fahrzeit daher unbekannt.
 
-**Weltpakete** findest du auf Seite 2, im Profil und in den Einstellungen.
+**Weltpakete** findest du im **Studio**.
 Füge JSON direkt oder aus der Zwischenablage ein. Auf Android und iOS kannst
 du auch eine JSON-Datei oder ein eigenes Kartenbild (bis 3 MiB) wählen.
 Das Bild liegt nur im App-Cache, im Web nur im Arbeitsspeicher. Es ist nicht
-Teil des JSON-Exports. Der Standard-Atlas bleibt geschützt und wird als
-Kopie mit der ID `atlas_030_copy` exportiert. Jedes Paket hat eigene Funde,
+Teil des JSON-Exports. Jedes Paket hat eigene Notizen, Funde,
 eine eigene Route und eine eigene Tagesjagd. Ein erneuter Import derselben
 ID aktualisiert das Paket. Im Streamer-Modus sind Paketnamen, Urheber,
 Versionen sowie Import, Export und Löschen eigener Pakete ausgeblendet.
@@ -67,7 +67,7 @@ ausschließlich eine Kategorie. **Nur VERPASSBAR** zeigt verpassbare Orte, die
 im Detailblatt das Abzeichen `VERPASSBAR · Kap. X` tragen.
 
 Der einmalige Willkommensbildschirm (`atlas_onboarding_completed`) lässt
-sich über **Einstellungen → Willkommen & Hinweise** erneut öffnen.
+sich über **Studio → Willkommen & Hinweise** erneut öffnen.
 
 Die Tagesjagd wechselt um Mitternacht UTC. `DailyHuntEngine.restore` lädt
 Aufgaben je Paket, `save` sichert sie zusammen mit dem gemeinsamen Zeitstand.
@@ -75,8 +75,7 @@ Ein früherer Kalendertag oder ein Rücksprung um mehr als fünf Minuten hält
 die Wertung an. Die Trophäenwarteschlange zeigt erst nach `completeCurrent()`
 das nächste Ereignis an.
 
-Im Launcher zeigt die Karte **TÄGLICHE JAGD** unterhalb der oberen 55 % der
-Szene die drei Tagesaufgaben, die Jagd-Serie und den Entdeckerrang (Rang 1
+Die **Checkliste** zeigt die drei Tagesaufgaben, die Jagd-Serie und den Entdeckerrang (Rang 1
 bis 50, 500 XP je Rang). Ein Tipp auf eine Aufgabe öffnet die Karte mit dem
 passenden Bezirks- oder Kategoriefilter. Freigeschaltete Trophäen erscheinen
 nacheinander als Banner am oberen Rand; Tippen oder Wischen nach oben blendet
@@ -91,36 +90,27 @@ LEONIDA KEYS, GRASSRIVERS, PORT GELLHORN, AMBROSIA und MOUNT KALAGA; bis 2,0×
 werden sie ausgeblendet. Überlappende Namen fallen über ein 2D-Kollisionsraster
 weg.
 
-Weitere HD-Grafiken sind optional. Fehlt eine Datei, zeichnet die App eine
-Vektorgrafik. Unterstützte Pfade (WebP):
-
-- `assets/images/heroes/launcher_sunset.webp`, `launcher_night.webp`,
-  `launcher_lagoon.webp`, `launcher_storm.webp` – die vier Launcher-Welten
-- `assets/images/districts/<bezirk>.webp`, z. B. `vice_city`,
-  `leonida_keys`, `grassrivers`, `port_gellhorn`, `ambrosia`, `mount_kalaga`
-- `assets/images/arsenal/<id>.webp` je Fahrzeug oder Ausrüstung, ersatzweise
-  je Kategorie `sports_car.webp`, `motorcycle.webp`, `offroader.webp`,
-  `boat.webp` oder `tactical_gear.webp`
-
-Der Vollbild-Launcher hat zwei wischbare Seiten. Unter **Profil & Weltstudio**
-lassen sich die Begleitperson und **Bewegte Szenen (Parallax)** einstellen.
-Die Leonida-Karte bündelt Orte beim Herauszoomen. Der frühere Standard-Atlas
-bleibt als wählbares Weltpaket erhalten. Neue Installationen zeigen alle Kapitel an. Unter
-**Story-Shield** lässt sich die Anzeige auf frühere Kapitel begrenzen.
+Der Codex nutzt `assets/images/heroes/home_bg_2027.jpg` oder einen dunklen
+Verlauf. `assets/images/icon/app_icon_1024.png` ist nur für die Icon-Erzeugung
+beim Build bestimmt. Bezirksvorschauen zeigen Ausschnitte der aktiven Karte.
+Der **Story-Shield** im Codex begrenzt die Anzeige auf Kapitel 1–5.
+**Auf Karte zeigen** setzt Kartenfilter zurück und öffnet den Ort.
+Bei festen Codes oder Code-Pools prüft **Tresor knacken** die Eingabe lokal.
+Bei variablen Kombinationen markierst du den Fund selbst.
 
 ## Creator-Werkzeuge
 
-Der **Streamer-Clean-HUD** wird mit dem Kamerasymbol im Launcher-HUD oder in
-der Kartenleiste umgeschaltet, alternativ unter **Einstellungen**. Er zeigt
+Der **Streamer-Clean-HUD** wird mit dem Kamerasymbol auf der Karte oder im
+Studio umgeschaltet. Er zeigt
 `ATLAS AGENT` statt des Spielernamens und blendet die JSON-Datensicherung,
-Versionsangaben sowie Herausgeber und Kontakt im Impressum aus. Die
-HUD-Flächen werden nahezu deckend, Koordinaten- und Distanzanzeigen 15 %
-größer. Der Schalter **9:16-Bildrahmen** zeichnet zusätzlich Eckmarken für
+Versionsangaben, Notizen, Codes und Kontakt im Impressum aus. Die Karte
+blendet die Bedienelemente bis auf den Kameraschalter aus.
+Der Schalter **9:16-Hilfslinien** zeichnet zusätzlich Eckmarken für
 Hochformat-Aufnahmen, die keine Eingaben abfangen. Beide Einstellungen werden
 lokal gespeichert (`atlas_streamer_hud_enabled`, `atlas_streamer_crop_guides`).
 
-Die **9:16 Share-Card** lässt sich unter **Fortschritt**, auf Seite 2 des
-Launchers, bei gefundenen Orten auf der Karte und bei Tresor-Codes öffnen. Sie
+Die **9:16 Share-Card** lässt sich in der **Checkliste**, bei gefundenen
+Orten auf der Karte und bei aufgedeckten Tresor-Codes öffnen. Sie
 zeigt entweder den Gesamtfortschritt mit Entdeckerrang, Lieblingsbezirk (der
 Bezirk mit den meisten Funden) und Jagd-Serie oder einen einzelnen Fundort.
 Die Karte ist 360 × 640 dp groß und wird mit dreifacher Pixeldichte als PNG

@@ -4,17 +4,12 @@ import 'dart:ui' as ui;
 import 'package:atlas_030/config/app_config.dart';
 import 'package:atlas_030/core/companion/daily_hunt/explorer_rank.dart';
 import 'package:atlas_030/core/companion/sharing/share_card_models.dart';
-import 'package:atlas_030/main.dart';
 import 'package:atlas_030/providers/atlas_provider.dart';
 import 'package:atlas_030/providers/streamer_mode_provider.dart';
-import 'package:atlas_030/services/atlas_repository.dart';
 import 'package:atlas_030/services/platform_bridge_service.dart';
 import 'package:atlas_030/widgets/creator/share_card_canvas.dart';
 import 'package:atlas_030/widgets/creator/share_card_sheet.dart';
 import 'package:atlas_030/widgets/creator/streamer_crop_overlay.dart';
-import 'package:atlas_030/widgets/creator/streamer_hud_toggle.dart';
-import 'package:atlas_030/widgets/map/atlas_vector_painter.dart';
-import 'package:atlas_030/widgets/map/map_geometry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -38,13 +33,13 @@ void main() {
       expect(streamer.isStreamerMode, isFalse);
       expect(streamer.showNineSixteenGuides, isFalse);
       expect(streamer.effectivePlayerName('  Montana  '), 'Montana');
-      expect(streamer.effectivePlayerName('   '), 'Küsten-Scout');
+      expect(streamer.effectivePlayerName('   '), 'Scout');
       expect(streamer.hudPanelColor(regular), regular);
       expect(streamer.readoutFontSize(10), 10);
 
       await streamer.toggleStreamerMode();
       expect(streamer.effectivePlayerName('Montana'), 'ATLAS AGENT');
-      expect(streamer.hudPanelColor(regular), const Color(0xF5060A14));
+      expect(streamer.hudPanelColor(regular), const Color(0xF214080C));
       expect(streamer.readoutFontSize(10), closeTo(11.5, 1e-9));
     });
 
@@ -143,12 +138,9 @@ void main() {
       expect(none.nameDe, 'Altstadt-Kai');
       expect(none.completed, 0);
       expect(none.total, 2);
-      final vice = ShareCardDistrictStat.favoriteOf(
-        [...pins, _pin('v0', ShareCardDistrictStat.fallbackNameDe)],
-        const {},
-      );
-      expect(vice.nameDe, 'Vice City');
-      expect(vice.total, 1);
+      final empty = ShareCardDistrictStat.favoriteOf(const [], const {});
+      expect(empty.nameDe, ShareCardDistrictStat.fallbackNameDe);
+      expect(empty.total, 0);
     });
 
     test('progress card formats KPIs, captions and file names in German', () {
@@ -443,270 +435,6 @@ void main() {
     expect(find.text(ShareCardGeneratorSheet.sharedStatusDe), findsOneWidget);
   });
 
-  testWidgets('launcher toggle masks the player and frames 9:16 recordings',
-      (tester) async {
-    _useViewport(tester, const Size(390, 844));
-    final state = await _loadState();
-    final streamer = StreamerModeProvider();
-    await streamer.load();
-    await tester.pumpWidget(AtlasApp(state: state, streamerMode: streamer));
-
-    String? playerName() => tester
-        .widget<Text>(find.byKey(const ValueKey('launcher-player-name')))
-        .data;
-    Color? badgeColor() => (tester
-            .widget<Container>(find.byKey(const ValueKey('launcher-page-badge')))
-            .decoration! as BoxDecoration)
-        .color;
-    expect(playerName(), 'Montana');
-    expect(badgeColor(), const Color(0xD9070D1A));
-    expect(find.byTooltip(StreamerModeProvider.toggleTooltipDe), findsOneWidget);
-    expect(find.byKey(StreamerCropOverlay.overlayKey), findsNothing);
-
-    await tester.tap(find.byKey(StreamerHudToggleButton.toggleKey));
-    await tester.pump();
-    expect(streamer.isStreamerMode, isTrue);
-    expect(playerName(), StreamerModeProvider.maskedPlayerName);
-    expect(find.text('Montana'), findsNothing);
-    expect(badgeColor(), StreamerModeProvider.hudPanelFill);
-    expect(
-      tester.widget<Material>(find.byKey(const ValueKey('daily-hunt-hud'))).color,
-      StreamerModeProvider.hudPanelFill,
-    );
-    expect(
-      find.text('Streamer-Clean-HUD aktiv – private Angaben ausgeblendet.'),
-      findsOneWidget,
-    );
-    await _dismissSnackBars(tester);
-
-    await tester.tap(find.byTooltip('Einstellungen'));
-    await _settleRoute(tester);
-    final cropGuides = find.byKey(const ValueKey('settings-crop-guides'));
-    await tester.ensureVisible(cropGuides);
-    await tester.pump();
-    await tester.tap(cropGuides);
-    await tester.pump();
-    expect(streamer.showsCropGuides, isTrue);
-    Navigator.pop(tester.element(cropGuides));
-    await _settleRoute(tester);
-
-    final overlay = find.byKey(StreamerCropOverlay.overlayKey);
-    expect(tester.widget(overlay), isA<IgnorePointer>());
-    expect(
-      find.descendant(of: overlay, matching: find.byType(RepaintBoundary)),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<CustomPaint>(
-            find.descendant(of: overlay, matching: find.byType(CustomPaint)),
-          )
-          .painter,
-      isA<NineSixteenGuidePainter>(),
-    );
-
-    // Taps pass through the guides, which stay above every route.
-    await tester.tap(find.text('Fortschritt'));
-    await _settleRoute(tester);
-    expect(find.text('GEWICHTETER GESAMTFORTSCHRITT'), findsOneWidget);
-    expect(overlay, findsOneWidget);
-
-    await state.flushPendingSaves();
-    await streamer.flushPendingSaves();
-  });
-
-  testWidgets('map clean HUD scales readouts and shares a discovered spot',
-      (tester) async {
-    _useViewport(tester, const Size(390, 844));
-    final state = await _loadState();
-    final streamer = StreamerModeProvider();
-    await streamer.load();
-    await tester.pumpWidget(AtlasApp(state: state, streamerMode: streamer));
-    await tester.tap(find.text('Karte'));
-    await _settleRoute(tester);
-
-    double renderedSize(String key) => tester
-        .widget<RichText>(find.descendant(
-          of: find.byKey(ValueKey(key)),
-          matching: find.byType(RichText),
-        ))
-        .text
-        .style!
-        .fontSize!;
-    const readouts = [
-      'map-coordinate-readout',
-      'route-distance-readout',
-      'route-eta-readout',
-    ];
-    final regular = {for (final key in readouts) key: renderedSize(key)};
-    expect(regular['map-coordinate-readout'], 10);
-
-    await tester.tap(find.byKey(StreamerHudToggleButton.toggleKey));
-    await tester.pump();
-    expect(streamer.isStreamerMode, isTrue);
-    for (final key in readouts) {
-      expect(
-        renderedSize(key),
-        closeTo(regular[key]! * StreamerModeProvider.readoutScale, 1e-9),
-        reason: key,
-      );
-    }
-    await _dismissSnackBars(tester);
-
-    const pinTitle = 'Laternenpier';
-    await tester.enterText(find.byType(TextField), pinTitle);
-    await tester.pump();
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _settleRoute(tester);
-    final pin = state.searchResults.singleWhere((pin) => pin.title == pinTitle);
-    final paint = tester.getRect(find.byWidgetPredicate(
-      (widget) => widget is CustomPaint && widget.painter is AtlasVectorPainter,
-    ));
-    await tester.tapAt(
-      paint.topLeft + Offset(pin.x * paint.width, pin.y * paint.height),
-    );
-    await _settleRoute(tester);
-    expect(renderedSize('pin-coordinate-readout'), closeTo(13.8, 1e-9));
-
-    final shareSpot = find.byKey(const ValueKey('pin-share-card'));
-    expect(tester.widget<TextButton>(shareSpot).onPressed, isNull);
-    await tester.tap(find.text('Als gefunden markieren'));
-    await tester.pump();
-    expect(find.text(ShareCardGeneratorSheet.spotEntryLabelDe), findsOneWidget);
-    await tester.ensureVisible(shareSpot);
-    await tester.pump();
-    await tester.tap(shareSpot);
-    await _settleRoute(tester);
-
-    final sheet = find.byType(ShareCardGeneratorSheet);
-    expect(sheet, findsOneWidget);
-    expect(find.byKey(ShareCardCanvas.spotCardKey), findsOneWidget);
-    final coordinates =
-        projectAtlasWorldCoordinate(Offset(pin.x, pin.y)).formatted;
-    expect(
-      find.descendant(of: sheet, matching: find.text('KOORD. $coordinates')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(ShareCardCanvas.playerBadgeKey),
-        matching: find.text(StreamerModeProvider.maskedPlayerName),
-      ),
-      findsOneWidget,
-    );
-
-    await state.flushPendingSaves();
-    await streamer.flushPendingSaves();
-  });
-
-  testWidgets('clean HUD hides private details across profile, progress and '
-      'legal views', (tester) async {
-    _useViewport(tester, const Size(390, 844));
-    final state = await _loadState();
-    final streamer = StreamerModeProvider();
-    await streamer.load();
-    await streamer.toggleStreamerMode();
-    await tester.pumpWidget(AtlasApp(state: state, streamerMode: streamer));
-
-    await tester.tap(find.byTooltip('Profil & Themen'));
-    await _settleRoute(tester);
-    expect(find.byKey(const ValueKey('profile-name-masked')), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Spielername'), findsNothing);
-    final realName = find.textContaining('Montana');
-    expect(realName, findsNothing);
-    // The profile list builds lazily; check each section once it is on screen.
-    final preview = find.textContaining('ATLAS AGENT · ');
-    await tester.scrollUntilVisible(
-      preview,
-      300,
-      scrollable: _verticalScrollable(),
-    );
-    expect(preview, findsOneWidget);
-    expect(realName, findsNothing);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('profile-backup-hidden')),
-      300,
-      scrollable: _verticalScrollable(),
-    );
-    expect(realName, findsNothing);
-    expect(find.text('JSON kopieren'), findsNothing);
-    await tester.tap(find.byTooltip('Zum Taktik-Deck'));
-    await _settleRoute(tester);
-
-    await tester.tap(find.text('Fortschritt'));
-    await _settleRoute(tester);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('progress-backup-hidden')),
-      400,
-      scrollable: _verticalScrollable(),
-    );
-    expect(find.text('Exportieren'), findsNothing);
-    await tester.tap(find.byTooltip(ShareCardGeneratorSheet.entryLabelDe));
-    await _settleRoute(tester);
-    expect(find.byKey(ShareCardCanvas.ringKey), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(ShareCardCanvas.playerBadgeKey),
-        matching: find.text(StreamerModeProvider.maskedPlayerName),
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.byTooltip('Schließen'));
-    await _settleRoute(tester);
-    await tester.tap(find.byTooltip('Zum Taktik-Deck'));
-    await _settleRoute(tester);
-
-    await tester.tap(find.text('Impressum'));
-    await _settleRoute(tester);
-    expect(
-      find.textContaining(
-        'Impressum und Kontakt: ${StreamerModeProvider.hiddenNoticeDe}',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('DuKennstMich030'), findsNothing);
-    await tester.tap(find.text('Schließen'));
-    await _settleRoute(tester);
-
-    await tester.drag(find.byType(PageView), const Offset(-350, 0));
-    await _settleRoute(tester);
-    await tester.tap(find.text('Über App'));
-    await _settleRoute(tester);
-    expect(find.textContaining(AppConfig.appVersion), findsNothing);
-    expect(
-      find.textContaining('Version: ${StreamerModeProvider.hiddenNoticeDe}'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Schließen'));
-    await _settleRoute(tester);
-    await tester.tap(find.text('Share-Card'));
-    await _settleRoute(tester);
-    expect(find.byType(ShareCardGeneratorSheet), findsOneWidget);
-    await tester.tap(find.byTooltip('Schließen'));
-    await _settleRoute(tester);
-
-    await tester.drag(find.byType(PageView), const Offset(350, 0));
-    await _settleRoute(tester);
-    await tester.tap(find.text('Tresor-Codes'));
-    await _settleRoute(tester);
-    final code = state.codes.first;
-    final shareCode = find.byKey(ValueKey('vault-share-card-${code.id}'));
-    await tester.ensureVisible(shareCode);
-    await tester.pump();
-    await tester.tap(shareCode);
-    await _settleRoute(tester);
-    expect(
-      find.descendant(
-        of: find.byType(ShareCardGeneratorSheet),
-        matching: find.text('CODE ${code.code}'),
-      ),
-      findsOneWidget,
-    );
-
-    await state.flushPendingSaves();
-    await streamer.flushPendingSaves();
-  });
-
   test('lib/ stays free of blur filters and deprecated opacity calls', () {
     const banned = [
       'BackdropFilter',
@@ -838,45 +566,6 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
   }
   expect(done(), isTrue, reason: 'The share card export did not finish.');
 }
-
-Future<AtlasState> _loadState() async {
-  SharedPreferences.setMockInitialValues({
-    'atlas_onboarding_completed': true,
-    AppConfig.movingScenesPreferenceKey: false,
-    // These suites exercise the legacy Standard-Atlas world.
-    AppConfig.activePackPreferenceKey: AppConfig.builtinPackId,
-  });
-  final state = AtlasState(
-    repository: AtlasRepository(
-      // Cached asset futures can belong to a previous test's fake async zone.
-      loadAsset: (path) => rootBundle.loadString(path, cache: false),
-    ),
-  );
-  await state.load();
-  expect(state.error, isNull);
-  return state;
-}
-
-Future<void> _settleRoute(WidgetTester tester) async {
-  // The selected map pin pulses indefinitely, so not all frames settle.
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
-  await tester.pump();
-}
-
-/// Toggle feedback stays on screen for seconds; clear it before the next tap.
-Future<void> _dismissSnackBars(WidgetTester tester) async {
-  ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
-      .removeCurrentSnackBar();
-  await tester.pump();
-}
-
-Finder _verticalScrollable() => find
-    .byWidgetPredicate(
-      (widget) =>
-          widget is Scrollable && widget.axisDirection == AxisDirection.down,
-    )
-    .first;
 
 void _useViewport(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1;

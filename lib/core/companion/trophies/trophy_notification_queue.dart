@@ -62,7 +62,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'districts_3',
-      titleDe: 'Drei am Meer',
+      titleDe: 'Drei Bezirke',
       descriptionDe: 'Entdecke alle Orte in drei Bezirken.',
       rarity: TrophyRarity.silver,
       metric: TrophyMetric.districts,
@@ -86,7 +86,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'hunt_3',
-      titleDe: 'Dreimal bei Flut',
+      titleDe: 'Drei Tage in Folge',
       descriptionDe: 'Meistere die Tagesjagd an drei Tagen in Folge.',
       rarity: TrophyRarity.silver,
       metric: TrophyMetric.huntStreak,
@@ -103,7 +103,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'districts_6',
-      titleDe: 'Von Vice City bis Mount Kalaga',
+      titleDe: 'Sechs Bezirke',
       descriptionDe: 'Entdecke alle Orte in sechs Bezirken.',
       rarity: TrophyRarity.gold,
       metric: TrophyMetric.districts,
@@ -111,7 +111,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'routes_20',
-      titleDe: 'Küstenlotse',
+      titleDe: 'Routenprofi',
       descriptionDe: 'Schließe 20 Routen ab.',
       rarity: TrophyRarity.gold,
       metric: TrophyMetric.routes,
@@ -119,7 +119,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'hunt_7',
-      titleDe: 'Eine Woche auf See',
+      titleDe: 'Eine Woche unterwegs',
       descriptionDe: 'Meistere die Tagesjagd an sieben Tagen in Folge.',
       rarity: TrophyRarity.gold,
       metric: TrophyMetric.huntStreak,
@@ -127,7 +127,7 @@ class TrophyEvaluator {
     ),
     TrophyDefinition(
       id: 'full_clear',
-      titleDe: 'Die ganze Küste',
+      titleDe: 'Die ganze Welt',
       descriptionDe: 'Erreiche 100 % Gesamtfortschritt.',
       rarity: TrophyRarity.platinum,
       metric: TrophyMetric.fullClear,

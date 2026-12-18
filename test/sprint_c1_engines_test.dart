@@ -86,7 +86,7 @@ void main() {
         AppConfig.completedContractIdsPreferenceKey: ['ct01'],
         AppConfig.activeChapterPreferenceKey: 2,
         AppConfig.movingScenesPreferenceKey: false,
-        AppConfig.playerNamePreferenceKey: 'Küstenlotse',
+        AppConfig.playerNamePreferenceKey: 'Routenprofi',
         AppConfig.collectibleCountsPreferenceKey: '{"set_nord":2}',
       };
       final prefs = await _preferences({...legacy, 'atlas.schema_version': 1});
@@ -229,7 +229,7 @@ void main() {
       expect(prefs.getStringList(AppConfig.completedPinIdsPreferenceKey), ['b2', 'b1']);
       expect(jsonDecode(prefs.getString(AppConfig.dailyHuntPreferenceKey)!),
           {'coast_030': {}});
-      expect(prefs.get(AppConfig.worldThemePreferenceKey), 'Kalaga-Sturm');
+      expect(prefs.get(AppConfig.worldThemePreferenceKey), 'Gewitter');
       expect(DataSanitizer.dedupePackItems('a', ['x', 'x', 'y'], {'x'}), ['x']);
 
       // A configured bundled pack whose asset failed to load keeps its data.

@@ -1,17 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'providers/atlas_provider.dart';
 import 'providers/streamer_mode_provider.dart';
-import 'screens/arsenal_screen.dart';
 import 'screens/atlas_map_screen.dart';
-import 'screens/home_launcher_screen.dart';
-import 'screens/guide_screen.dart';
+import 'screens/codex_screen.dart';
 import 'screens/progress_screen.dart';
 import 'screens/profile_screen.dart';
-import 'screens/session_timer_screen.dart';
 import 'theme/atlas_theme.dart';
 import 'widgets/creator/streamer_crop_overlay.dart';
 import 'widgets/onboarding/atlas_onboarding_screen.dart';
@@ -75,78 +74,132 @@ class AtlasApp extends StatelessWidget {
   }
 }
 
-class AtlasShell extends StatelessWidget {
+class AtlasShell extends StatefulWidget {
   const AtlasShell({super.key});
 
   @override
-  Widget build(BuildContext context) => HomeLauncherScreen(
-        isVisible: ModalRoute.isCurrentOf(context) ?? true,
-        onOpen: (screen, {int? arsenalSection, String? targetId}) {
-          var section = arsenalSection ?? 0;
-          final state = Provider.of<AtlasState>(context, listen: false);
-          if (screen == 1 && targetId != null) state.focusPin(targetId);
-          Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (context) {
-                void back() => Navigator.of(context).pop();
-                final active = ModalRoute.isCurrentOf(context) ?? true;
-                void openMap(String pinId) {
-                  state.focusPin(pinId);
-                  Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (mapContext) => AtlasMapScreen(
-                        isActive: ModalRoute.isCurrentOf(mapContext) ?? true,
-                        targetPinId: pinId,
-                        onBackDeck: () => Navigator.of(mapContext).pop(),
-                      ),
+  State<AtlasShell> createState() => _AtlasShellState();
+}
+
+class _AtlasShellState extends State<AtlasShell> {
+  static const _tabs = [
+    ('ATLAS', Icons.map_outlined),
+    ('CODEX', Icons.menu_book_outlined),
+    ('CHECKLISTE', Icons.task_alt),
+    ('STUDIO', Icons.tune),
+  ];
+  int _currentIndex = 0;
+  int _focusRequest = 0;
+  String? _target;
+
+  void _switch(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!kIsWeb) unawaited(HapticFeedback.selectionClick());
+    setState(() => _currentIndex = index);
+  }
+
+  void _jump(String id) {
+    final state = context.read<AtlasState>();
+    if (!state.unlockedPins.any((pin) => pin.id == id)) return;
+    state.focusPin(id);
+    _target = id;
+    _focusRequest++;
+    _switch(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pin = state.selectedPin;
+      if (mounted && _currentIndex == 0 && pin != null && pin.id == id) {
+        showPinDetails(context, state, pin);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final streaming = context.watch<StreamerModeProvider>().isStreamerMode;
+    final pack = context.select<AtlasState, String>((s) => s.activePackId);
+    final screens = [
+      AtlasMapScreen(
+        key: ValueKey(pack),
+        isActive: _currentIndex == 0,
+        targetPinId: _target,
+        focusRequest: _focusRequest,
+      ),
+      CodexScreen(key: ValueKey(pack), onMapJump: _jump),
+      ProgressScreen(
+        key: ValueKey(pack),
+        onMapJump: _jump,
+        onShowMap: () => _switch(0),
+      ),
+      ProfileScreen(key: ValueKey(pack), onMapJump: _jump),
+    ];
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          IndexedStack(
+            index: _currentIndex,
+            children: [
+              for (final (i, screen) in screens.indexed)
+                TickerMode(
+                  enabled: i == _currentIndex,
+                  child: ExcludeFocus(excluding: i != _currentIndex, child: screen),
+                ),
+            ],
+          ),
+          if (!(streaming && _currentIndex == 0) &&
+              MediaQuery.viewInsetsOf(context).bottom == 0)
+            Positioned(
+              left: 12, right: 12, bottom: 10,
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 540),
+                    height: kFloatingNavClearance - 22,
+                    decoration: BoxDecoration(
+                      color: AtlasColors.glass,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: AtlasColors.accent.withValues(alpha: .28)),
                     ),
-                  );
-                }
-                Widget page(Widget body) => Scaffold(
-                      appBar: AppBar(
-                        leading: IconButton(
-                          tooltip: 'Zum Taktik-Deck',
-                          onPressed: back,
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                      ),
-                      body: SafeArea(top: false, child: body),
-                    );
-                return TickerMode(
-                  enabled: active,
-                  child: switch (screen) {
-                    1 => AtlasMapScreen(
-                        isActive: active,
-                        targetPinId: targetId,
-                        onBackDeck: back,
-                      ),
-                    2 => ProgressScreen(
-                        onBackDeck: back,
-                        onMapJump: openMap,
-                      ),
-                    3 => page(StatefulBuilder(
-                        builder: (context, setState) => ArsenalScreen(
-                          section: section,
-                          targetId: targetId,
-                          onMapJump: openMap,
-                          onSectionChanged: (value) => setState(() {
-                            section = value;
-                            targetId = null;
-                          }),
-                        ),
-                      )),
-                    7 => GuideScreen(
-                        onBackDeck: back,
-                        onMapJump: openMap,
-                      ),
-                    5 => SessionTimerScreen(isVisible: active, onBackDeck: back),
-                    6 => ProfileScreen(onBackDeck: back),
-                    _ => throw ArgumentError.value(screen, 'screen'),
-                  },
-                );
-              },
+                    child: Row(
+                      children: [
+                        for (final (i, tab) in _tabs.indexed)
+                          Expanded(
+                            child: Semantics(
+                              selected: _currentIndex == i,
+                              button: true,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(24),
+                                onTap: () => _switch(i),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(tab.$2, size: 21, color: _color(i)),
+                                    const SizedBox(height: 5),
+                                    Text(tab.$1,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: _color(i), fontSize: 10,
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          );
-        },
-      );
+        ],
+      ),
+    );
+  }
+
+  Color _color(int index) =>
+      _currentIndex == index ? AtlasColors.accent : AtlasColors.muted;
 }

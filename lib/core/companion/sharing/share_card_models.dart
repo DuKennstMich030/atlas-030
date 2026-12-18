@@ -20,7 +20,7 @@ class ShareCardDistrictStat {
     required this.total,
   });
 
-  static const fallbackNameDe = 'Vice City';
+  static const fallbackNameDe = 'Noch kein Bezirk';
 
   final String nameDe;
   final int completed;
@@ -29,8 +29,7 @@ class ShareCardDistrictStat {
   double get percent => total <= 0 ? 0 : completed / total * 100;
 
   /// The district with the most discovered places. Ties prefer the higher
-  /// share, then alphabetical order. Before the first find it is Vice City,
-  /// or the alphabetically first district of worlds without it.
+  /// share, then alphabetical order. Before the first find use alphabetical order.
   static ShareCardDistrictStat favoriteOf(
     Iterable<AtlasPin> pins,
     Set<String> completedPinIds,
@@ -53,7 +52,7 @@ class ShareCardDistrictStat {
       if (best == null || candidate._ranksAbove(best)) best = candidate;
     }
     if (best != null) return best;
-    final name = totals.containsKey(fallbackNameDe) || totals.isEmpty
+    final name = totals.isEmpty
         ? fallbackNameDe
         : (totals.keys.toList()..sort()).first;
     return ShareCardDistrictStat(
@@ -103,6 +102,7 @@ class ShareCardData {
     required double favoriteDistrictPercent,
     required this.huntStreakDays,
     required this.displayPlayerName,
+    this.masked = false,
     this.themeAccentColor = defaultAccentColor,
     this.spotTitle,
     this.spotCategoryDe,
@@ -120,6 +120,7 @@ class ShareCardData {
     required ShareCardDistrictStat favoriteDistrict,
     required int huntStreakDays,
     required String displayPlayerName,
+    bool masked = false,
     Color themeAccentColor = defaultAccentColor,
   }) {
     final total = totalCount < 0 ? 0 : totalCount;
@@ -135,6 +136,7 @@ class ShareCardData {
       favoriteDistrictPercent: favoriteDistrict.percent,
       huntStreakDays: huntStreakDays < 0 ? 0 : huntStreakDays,
       displayPlayerName: displayPlayerName,
+      masked: masked,
       themeAccentColor: themeAccentColor,
     );
   }
@@ -161,6 +163,7 @@ class ShareCardData {
 
   /// Player name as shown on the card; `ATLAS AGENT` in Streamer Mode.
   final String displayPlayerName;
+  final bool masked;
   final Color themeAccentColor;
   final String? spotTitle;
   final String? spotCategoryDe;
@@ -267,6 +270,7 @@ class ShareCardData {
         favoriteDistrictPercent: favoriteDistrictPercent,
         huntStreakDays: huntStreakDays,
         displayPlayerName: displayPlayerName,
+        masked: masked,
         themeAccentColor: themeAccentColor,
         spotTitle: title,
         spotCategoryDe: categoryDe,

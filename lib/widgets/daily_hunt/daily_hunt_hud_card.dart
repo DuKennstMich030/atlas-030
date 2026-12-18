@@ -4,12 +4,13 @@ import '../../core/companion/daily_hunt/daily_hunt_engine.dart';
 import '../../core/companion/daily_hunt/daily_hunt_models.dart';
 import '../../core/companion/daily_hunt/explorer_rank.dart';
 import '../../models/atlas_pin.dart';
+import '../../theme/atlas_theme.dart';
 
-const _text = Color(0xFFF3F2EC);
-const _muted = Color(0xFF9AA9A9);
+const _text = AtlasColors.text;
+const _muted = AtlasColors.muted;
 const _done = Color(0xFF69F0AE);
 const _amber = Color(0xFFFFB74D);
-const _gold = Color(0xFFFFD54F);
+const _gold = AtlasColors.accent;
 
 /// Compact launcher HUD for today's three hunt tasks and the explorer rank.
 /// Every row either ellipsizes or scales down, so it never overflows on
@@ -23,12 +24,12 @@ class DailyHuntHudCard extends StatelessWidget {
     required this.explorerXp,
     this.levelFraction = 0,
     this.xpToNextLevel = 0,
-    this.accent = const Color(0xFF38BDF8),
+    this.accent = AtlasColors.accent,
     this.panelColor = defaultPanelColor,
     this.onTaskTap,
   });
 
-  static const defaultPanelColor = Color(0xE60B1222);
+  static const defaultPanelColor = AtlasColors.glass;
 
   static const clockAnomalyNoticeDe =
       'Systemuhr-Abweichung erkannt – Tageswechsel pausiert';

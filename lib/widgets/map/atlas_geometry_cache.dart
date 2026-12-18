@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'map_geometry.dart';
 
 class AtlasGeometryCache {
+  AtlasGeometryCache({this.regions = const {}});
+
+  final Map<String, Offset> regions;
   List<AtlasPin>? _pins;
   AtlasSafehouse? _safehouse;
   String? _selectedPinId;
@@ -26,7 +29,7 @@ class AtlasGeometryCache {
     fontWeight: FontWeight.w800,
     letterSpacing: 4.2,
     shadows: [
-      Shadow(color: Color(0xCC000000), offset: Offset(0, 1.2), blurRadius: 3),
+      Shadow(color: Color(0xCC000000), offset: Offset(0, 1.2)),
     ],
   );
 
@@ -116,7 +119,7 @@ class AtlasGeometryCache {
     _regionKey = key;
     final grid = AtlasLabelCollisionGrid();
     final labels = <AtlasMapLabel>[];
-    for (final region in atlasRegionAnchors.entries) {
+    for (final region in regions.entries) {
       final painter = _regionPainters.putIfAbsent(
         region.key,
         () => TextPainter(

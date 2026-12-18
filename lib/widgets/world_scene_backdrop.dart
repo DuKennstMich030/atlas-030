@@ -4,9 +4,6 @@ import 'dart:ui' show Picture, PictureRecorder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../config/app_config.dart';
-import 'common/atlas_artwork_view.dart';
-
 class WorldSceneBackdrop extends StatefulWidget {
   const WorldSceneBackdrop({
     super.key,
@@ -67,30 +64,18 @@ class _WorldSceneBackdropState extends State<WorldSceneBackdrop>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
-                final cacheWidth = constraints.maxWidth.isFinite
-                    ? (constraints.maxWidth * ratio).round().clamp(64, 2048).toInt()
-                    : null;
-                return AtlasArtworkView(
-                  assetPath: AppConfig.launcherHeroArtworkAsset(widget.theme),
-                  cacheWidth: cacheWidth,
-                  fallbackBuilder: (context) => RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _WorldScenePainter(
-                        theme: widget.theme,
-                        animation: _scene,
-                        movingScenes: widget.movingScenes,
-                        pages: widget.pages,
-                        tilt: widget.tilt,
-                        layers: _layers,
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                );
-              },
+            RepaintBoundary(
+              child: CustomPaint(
+                painter: _WorldScenePainter(
+                  theme: widget.theme,
+                  animation: _scene,
+                  movingScenes: widget.movingScenes,
+                  pages: widget.pages,
+                  tilt: widget.tilt,
+                  layers: _layers,
+                ),
+                child: const SizedBox.expand(),
+              ),
             ),
             if (widget.weather != 'Keine')
               IgnorePointer(
@@ -152,28 +137,28 @@ class _ScenePalette {
 }
 
 const _palettes = <String, _ScenePalette>{
-  'Küsten-Sonnenuntergang': _ScenePalette(
+  'Abendrot': _ScenePalette(
     Color(0xFF140B2E),
     Color(0xFFE93578),
     Color(0xFFFF9E2C),
     Color(0xFF00E5FF),
     Color(0xFF092C4A),
   ),
-  'Neon-Hafen bei Nacht': _ScenePalette(
+  'Neonnacht': _ScenePalette(
     Color(0xFF070D1F),
     Color(0xFF00F0FF),
     Color(0xFF9D4EDD),
     Color(0xFF00F0FF),
     Color(0xFF071A32),
   ),
-  'Keys-Lagune': _ScenePalette(
+  'Lagune': _ScenePalette(
     Color(0xFF061E26),
     Color(0xFF1DE9B6),
     Color(0xFFFF6E40),
     Color(0xFF1DE9B6),
     Color(0xFF082D38),
   ),
-  'Kalaga-Sturm': _ScenePalette(
+  'Gewitter': _ScenePalette(
     Color(0xFF0D131A),
     Color(0xFFFFC400),
     Color(0xFF40C4FF),
